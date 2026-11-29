@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF1A1446" android:pathData="M54,4a50,50 0,1 1,0 100a50,50 0,1 1,0 -100z" />
+    <path android:fillColor="#FFFF7A45" android:pathData="M10,70a44,44 0,0 1,88 0z" />
+    <path android:fillColor="#FFFFD166" android:pathData="M30,70a24,24 0,0 1,48 0z" />
+    <path android:fillColor="#FF2E7D32" android:pathData="M6,70h96v8a50,50 0,0 1,-96 0z" />
+    <!-- soportes -->
+    <path android:fillColor="#FF8FA3B8" android:pathData="M30,52h3v22h-3z M75,52h3v22h-3z M52,62h3v12h-3z" />
+    <!-- vía con looping -->
+    <path android:strokeColor="#FFFF2D6F" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M8,60 C22,60 26,40 34,30 C40,22 48,18 54,18 C66,18 72,30 66,40 C60,50 46,48 46,38 C46,28 58,26 64,34 C72,44 82,60 100,60" />
+    <!-- vagón -->
+    <path android:fillColor="#FF2EC4FF" android:pathData="M18,52 l10,-6 l6,6 l-10,6z" />
+</vector>
