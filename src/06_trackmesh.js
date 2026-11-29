@@ -330,8 +330,8 @@ const TrackView = {
   buildLights(tr, fr, st, g, design) {
     const pts = []; let last = -9;
     const oy = st.spine && st.spine.oy > 0 ? st.spine.oy + 0.33 : (st.flat ? -0.05 : 0.02);
-    for (const f of fr) { if (f.s - last < 2.2) continue; last = f.s; pts.push(f); }
-    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshBasicMaterial({ toneMapped: false }), pts.length * 2);
+    for (const f of fr) { if (f.s - last < 1.8) continue; last = f.s; pts.push(f); }
+    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 6, 4), new THREE.MeshBasicMaterial({ toneMapped: false }), pts.length * 2);
     const m = new THREE.Matrix4(), c = new THREE.Color(), base = new THREE.Color(design.colors.track);
     let k = 0;
     pts.forEach((f, i) => {

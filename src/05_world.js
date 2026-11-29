@@ -357,7 +357,7 @@ const World = {
     if (n) this.sunDir.set(-0.35, 0.42, -0.6).normalize(); else this.sunDir.set(0.45, 0.52, 0.32).normalize();
     this.skyMat.uniforms.night.value = n ? 1 : 0;
     this.sun.color.set(n ? 0x9fb4ff : 0xfff1dc); this.sun.intensity = n ? 0.7 : 3.0;
-    this.hemi.color.set(n ? 0x4a5f9a : 0xcfe6ff); this.hemi.groundColor.set(n ? 0x141a22 : 0x4d6b35); this.hemi.intensity = n ? 0.9 : 0.55;
+    this.hemi.color.set(n ? 0x4a5f9a : 0xcfe6ff); this.hemi.groundColor.set(n ? 0x141a22 : 0x4d6b35); this.hemi.intensity = n ? 1.25 : 0.55;
     s.fog.color.set(n ? 0x070b16 : 0xa8c2dc); s.fog.near = n ? 120 : 250; s.fog.far = n ? 1500 : 2600;
     if (this.waterMat) { this.waterMat.uniforms.night.value = n ? 1 : 0; this.waterMat.uniforms.fogColor.value.copy(s.fog.color); }
     // entorno de reflejos
@@ -366,7 +366,8 @@ const World = {
     this.envRT = this.pmrem.fromScene(es, 0.02);
     s.environment = this.envRT.texture;
     s.environmentIntensity = n ? 0.6 : 1.0;
-    if (this.post) this.post.comp.uniforms.strength.value = n ? 0.9 : 0.3;
+    if (this.post) { this.post.comp.uniforms.strength.value = n ? 1.0 : 0.3; this.post.comp.uniforms.exposure.value = n ? 1.45 : 1.0; }
+    this.renderer.toneMappingExposure = n ? 1.2 : 0.85;
     for (const o of this.nightObjs) o.visible = n;
     if (typeof TrackView !== 'undefined' && TrackView.group) TrackView.setNight(n);
   },
