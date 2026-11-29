@@ -286,59 +286,113 @@ const App = {
     const nm = el('div', 'glass nm', escapeHtml(this.design.name) + ' <span style="opacity:.6;font-weight:600">· ' + COASTER_TYPES[this.design.type].short + '</span>', top);
     nm.addEventListener('click', () => this.rideSettings());
     el('div', '', '', top).style.flex = '1';
-    this.btnUndo = UI.btn(top, '↶', 'ic', () => this.undo());
-    this.btnRedo = UI.btn(top, '↷', 'ic', () => this.redo());
-    UI.btn(top, '🌙', 'ic' + (World.night ? ' on' : ''), e => { World.setNight(!World.night); Settings.night = World.night; saveSettings(); e.currentTarget.classList.toggle('on', World.night); });
-    UI.btn(top, '🎨', 'ic', () => this.rideSettings());
-    UI.btn(top, '?', 'ic', () => this.help());
+    this.btnUndo = UI.btn(top, '↶<small>Deshacer</small>', 'lb2', () => this.undo());
+    this.btnRedo = UI.btn(top, '↷<small>Rehacer</small>', 'lb2', () => this.redo());
+    UI.btn(top, '🌙<small>Noche</small>', 'lb2' + (World.night ? ' on' : ''), e => { World.setNight(!World.night); Settings.night = World.night; saveSettings(); e.currentTarget.classList.toggle('on', World.night); });
+    UI.btn(top, '🎨<small>Colores</small>', 'lb2', () => this.rideSettings());
+    UI.btn(top, '❓<small>Ayuda</small>', 'lb2', () => this.help());
+    // recorrido: lista de piezas en orden
+    const tl = el('div', 'glass', '', s); tl.id = 'timeline';
+    this.tlEl = tl;
     this.statsEl = el('div', '', '', s); this.statsEl.id = 'stats';
-    const lt = el('div', '', '', s); lt.id = 'lefttools'; lt.style.bottom = '132px';
-    UI.btn(lt, '⌖', 'ic', () => this.focusAll()).title = 'Ver todo';
-    UI.btn(lt, '⤓', 'ic', () => { this.select(null); this.focusEnd(); }).title = 'Ir al final';
+    this.hintEl = el('div', 'hintbar', '', s);
+    // cámara
+    const lt = el('div', '', '', s); lt.id = 'lefttools';
+    UI.btn(lt, '＋<small>Acercar</small>', 'lb2', () => { Cam.goalDist = Math.max(6, Cam.goalDist * 0.7); });
+    UI.btn(lt, '－<small>Alejar</small>', 'lb2', () => { Cam.goalDist = Math.min(900, Cam.goalDist * 1.4); });
+    UI.btn(lt, '⟲<small>Girar</small>', 'lb2', () => { Cam.theta += 0.5; });
+    UI.btn(lt, '👁<small>Ver todo</small>', 'lb2', () => this.focusAll());
+    UI.btn(lt, '🏁<small>Ir al final</small>', 'lb2', () => { this.select(null); this.focusEnd(); });
     const pal = el('div', 'glass', '', s); pal.id = 'palette';
     const tabs = el('div', '', '', pal); tabs.id = 'tabs';
     this.piecesEl = el('div', '', '', pal); this.piecesEl.id = 'pieces';
     for (const [k, name] of CATS) { const b = UI.btn(tabs, name, this.tab === k ? 'on' : '', () => { this.tab = k; tabs.querySelectorAll('.btn').forEach(x => x.classList.remove('on')); b.classList.add('on'); this.fillPieces(); }); }
-    const act = el('div', '', '', s); act.id = 'actions'; act.style.bottom = '132px';
+    this.whereEl = el('div', 'where', '', tabs);
+    const act = el('div', '', '', s); act.id = 'actions';
     this.btnClose = UI.btn(act, '', 'warn', () => this.toggleClose());
     UI.btn(act, '▶ PROBAR', 'go', () => this.tryRide()).style.cssText = 'font-size:16px;padding:12px 18px';
     this.side = el('div', 'glass hide', '', s); this.side.id = 'side';
     this.fillPieces(); this.refreshEditorUI();
-    requestAnimationFrame(() => { const h = pal.getBoundingClientRect().height; lt.style.bottom = act.style.bottom = (h + 14) + 'px'; this.side.style.maxHeight = (window.innerHeight - h - 128) + 'px'; });
+    const lay = () => {
+      const h = pal.getBoundingClientRect().height;
+      lt.style.bottom = act.style.bottom = (h + 12) + 'px';
+      this.side.style.maxHeight = (window.innerHeight - h - 150) + 'px';
+    };
+    requestAnimationFrame(lay);
   },
   fillPieces() {
     this.piecesEl.innerHTML = '';
-    for (const k in PIECES) {
-      const P = PIECES[k]; if (P.cat !== this.tab) continue;
-      const b = el('div', 'pc', this.icons(k) + P.name, this.piecesEl);
-      b.addEventListener('click', e => { e.stopPropagation(); Sound.ui(); this.addPiece(k); });
+    const col = { basicas: '#7fe8ff', colinas: '#9dff7a', inversiones: '#ff8ad8', especiales: '#ffd36b' };
+    for (const it of PALETTE_ITEMS) {
+      if (it.cat !== this.tab) continue;
+      const P = PIECES[it.t];
+      const icon = it.icon ? `<div class="sp">${it.icon}</div>` : UI.icons[it.t] || '';
+      const b = el('div', 'pc', icon + (it.name || P.name), this.piecesEl);
+      b.style.borderColor = col[it.cat] + '55';
+      b.addEventListener('click', e => { e.stopPropagation(); Sound.ui(); this.addPiece(it.t, it.preset); });
     }
   },
-  icons(k) { return UI.icons[k] || ''; },
-  refreshEditorUI() {
+  refreshEditorUI(keepSide) {
     const tr = this.tr, d = this.design;
     if (!this.statsEl) return;
-    const chips = [
-      `Longitud <b>${fmt(tr.length)} m</b>`, `Altura <b>${fmt(tr.maxHeight)} m</b>`, `Inversiones <b>${tr.inv}</b>`,
-      `Vel. estimada <b>${fmt(Math.max(tr.vEst, ...[...tr.sp].map(x => x)) * 3.6)} km/h</b>`, `${d.pieces.length} piezas`
-    ];
+    const vmax = Math.max(tr.vEst, ...tr.sp);
+    const chips = [`📏 <b>${fmt(tr.length)} m</b>`, `⛰ <b>${fmt(tr.maxHeight)} m</b>`, `🔄 <b>${tr.inv}</b> inversiones`, `⚡ ~<b>${fmt(vmax * 3.6)}</b> km/h`];
     this.statsEl.innerHTML = chips.map(c => `<div class="chip">${c}</div>`).join('');
-    if (tr.underground.length) {
-      const c = el('div', 'chip bad', '⚠ Bajo tierra: ' + tr.underground.length, this.statsEl);
-      c.addEventListener('click', () => this.select(tr.underground[0]));
-    }
-    if (tr.closeFailed) el('div', 'chip bad', '⚠ No se puede cerrar: termina en horizontal', this.statsEl);
-    if (tr.ended) this.btnClose.textContent = '⟲ Vía de ida y vuelta';
+    if (tr.underground.length) { const c = el('div', 'chip bad', '⚠ Bajo tierra: ' + tr.underground.length, this.statsEl); c.addEventListener('click', () => this.select(tr.underground[0])); }
+    if (tr.closeFailed) el('div', 'chip bad', '⚠ No se puede cerrar: añade "Nivelar"', this.statsEl);
+    // recorrido
+    const tl = this.tlEl; tl.innerHTML = '';
+    el('span', 'tlh', 'RECORRIDO', tl);
+    const chip = (txt, idx, cls) => { const c = el('div', 'tc ' + (cls || '') + (this.sel === idx ? ' sel' : ''), txt, tl); c.addEventListener('click', e => { e.stopPropagation(); Sound.ui(); this.select(this.sel === idx ? null : idx); }); return c; };
+    chip('🏁 Estación', -1);
+    d.pieces.forEach((p, i) => chip(`<i>${i + 1}</i> ${pieceLabel(p)}`, i, tr.underground.includes(i) ? 'bad' : ''));
+    if (tr.closedLoop) el('div', 'tc end', '⭘ vuelta a la estación', tl);
+    else if (tr.ended) el('div', 'tc end', '⟲ el tren vuelve marcha atrás', tl);
+    else el('div', 'tc next', '➕ aquí va la siguiente', tl);
+    const selEl = tl.querySelector('.sel'); if (selEl) selEl.scrollIntoView({ inline: 'center', block: 'nearest' }); else tl.scrollLeft = tl.scrollWidth;
+    // dónde se añadirá
+    const where = this.sel == null ? (tr.ended ? 'Se añadirá antes de la pieza final' : 'Se añadirá al final de la vía')
+      : this.sel === -1 ? 'Se añadirá justo después de la estación' : 'Se añadirá después de: ' + (this.sel + 1) + '. ' + pieceLabel(d.pieces[this.sel]);
+    this.whereEl.innerHTML = '➕ ' + where;
+    // pista de ayuda
+    let hint;
+    if (!d.pieces.length) hint = '';
+    else if (this.sel != null) hint = 'Cambia los valores en el panel de la derecha · toca otra pieza del recorrido para editarla';
+    else if (!tr.closedLoop && !tr.ended) hint = 'Toca una pieza de abajo para alargar la vía · cuando acabes pulsa <b>Cerrar circuito</b>';
+    else hint = '¡Lista! Pulsa <b>▶ PROBAR</b> para montarte · toca un tramo para editarlo';
+    this.hintEl.innerHTML = hint; this.hintEl.style.display = hint ? '' : 'none';
+    if (tr.ended) this.btnClose.textContent = '⟲ Ida y vuelta';
     else this.btnClose.textContent = d.closed ? '✂ Abrir circuito' : '⭘ Cerrar circuito';
     this.btnClose.classList.toggle('warn', !d.closed && !tr.ended);
     this.btnUndo.style.opacity = this.undoS.length ? 1 : 0.4; this.btnRedo.style.opacity = this.redoS.length ? 1 : 0.4;
-    this.fillSide();
+    if (!keepSide) this.fillSide();
+    this.emptyState();
+  },
+  emptyState() {
+    const d = this.design;
+    if (this.emptyEl) { this.emptyEl.remove(); this.emptyEl = null; }
+    if (d.pieces.length || this.mode !== 'editor') return;
+    const T = COASTER_TYPES[d.type];
+    const launched = d.type === 'lanzada' || d.type === 'lanzadera';
+    const e = this.emptyEl = el('div', 'glass empty', '', UI.root.querySelector('#editor'));
+    el('h3', '', '¡Empecemos! 🎢', e);
+    el('div', '', launched
+      ? '1. Ve a <b>Especiales</b> y pon un <b>Lanzador</b> para coger velocidad.<br>2. Añade colinas, curvas e inversiones.<br>3. Pulsa <b>⭘ Cerrar circuito</b> y luego <b>▶ PROBAR</b>.'
+      : '1. Ve a <b>Subidas y caídas</b> y pon una <b>Subida de cadena</b>.<br>2. Después una <b>Caída</b>, y luego curvas, colinas e inversiones.<br>3. Pulsa <b>⭘ Cerrar circuito</b> y luego <b>▶ PROBAR</b>.<br><span class="hint">Cualquier pieza puede llevar cadena, frenos, propulsor o lanzador: selecciónala y elige su <b>Equipamiento</b>.</span>', e);
+    const r = el('div', '', '', e); r.style.cssText = 'display:flex;gap:8px;margin-top:10px;justify-content:flex-end';
+    UI.btn(r, '✨ Ponme un comienzo', 'pri', () => {
+      this.pushUndo();
+      const P_ = (t, o) => Object.assign(defaultParams(t), o || {});
+      d.pieces = launched ? [P_('recta', { len: 45, sys: 'lanz', velLanz: d.type === 'lanzadera' ? 90 : 130 }), P_('colina', { alt: 20 })]
+        : [P_('curva', { dir: 'der', ang: 90, rad: 14 }), P_('cadena', { alt: 35 }), P_('caida')];
+      this.sel = null; this.rebuild(true); this.focusAll();
+    });
   },
   snapshot() { return JSON.stringify({ pieces: this.design.pieces, closed: this.design.closed }); },
   pushUndo() { this.undoS.push(this.snapshot()); if (this.undoS.length > 80) this.undoS.shift(); this.redoS = []; },
   undo() { if (!this.undoS.length) return; this.redoS.push(this.snapshot()); const s = JSON.parse(this.undoS.pop()); Object.assign(this.design, s); this.sel = null; this.rebuild(true); },
   redo() { if (!this.redoS.length) return; this.undoS.push(this.snapshot()); const s = JSON.parse(this.redoS.pop()); Object.assign(this.design, s); this.sel = null; this.rebuild(true); },
-  rebuild(final) {
+  rebuild(final, keepSide) {
     const d = this.design;
     this.tr = buildTrack(d);
     TrackView.build(this.tr, d);
@@ -349,68 +403,77 @@ const App = {
     if (final) World.hideTreesNear(this.tr);
     TrackView.highlight(this.tr, this.sel, this.sel != null && this.tr.underground.includes(this.sel) ? 0xff4040 : null);
     this._lastBuild = performance.now();
-    this.refreshEditorUI();
+    this.refreshEditorUI(keepSide);
     this.saveSoon();
   },
   scheduleRebuild(final) {
     clearTimeout(this._rb);
     const now = performance.now();
-    if (final || now - (this._lastBuild || 0) > 110) this.rebuild(final);
-    else this._rb = setTimeout(() => this.rebuild(false), 110);
+    if (final || now - (this._lastBuild || 0) > 110) this.rebuild(final, true);
+    else this._rb = setTimeout(() => this.rebuild(false, true), 110);
     if (!final) { clearTimeout(this._rbF); this._rbF = setTimeout(() => World.hideTreesNear(this.tr), 600); }
   },
-  addPiece(t) {
+  addPiece(t, preset) {
     const d = this.design, P = PIECES[t];
     const endIdx = d.pieces.findIndex(p => PIECES[p.t] && PIECES[p.t].end);
-    let idx = this.sel != null && this.sel < d.pieces.length - 1 ? this.sel + 1 : d.pieces.length;
-    if (this.sel === -1) idx = 0;
+    let idx = this.sel != null ? this.sel + 1 : d.pieces.length;
     if (P.end) {
       if (endIdx >= 0) { UI.toast('Ya hay una pieza final. Bórrala para poner otra.'); return; }
       idx = d.pieces.length;
     } else if (endIdx >= 0 && idx > endIdx) idx = endIdx;
     this.pushUndo();
-    const p = defaultParams(t);
+    const p = Object.assign(defaultParams(t), preset || {});
     d.pieces.splice(idx, 0, p);
     if (P.end) d.closed = false;
     this.sel = idx;
     this.rebuild(true);
     this.focusPiece(idx);
+    UI.toast('➕ ' + pieceLabel(p), 900);
     if (this.tr.closeFailed && d.closed) UI.toast('Para cerrar el circuito, la vía tiene que acabar sin estar boca abajo', 2200);
   },
   select(i) {
     this.sel = i;
     TrackView.highlight(this.tr, i, i != null && this.tr.underground.includes(i) ? 0xff4040 : null);
-    this.fillSide();
+    this.refreshEditorUI();
     if (i != null) this.focusPiece(i);
   },
   fillSide() {
     const s = this.side; if (!s) return;
     const i = this.sel, d = this.design;
-    if (i == null || i >= d.pieces.length) { s.classList.add('hide'); return; }
-    s.classList.remove('hide'); s.innerHTML = '';
-    if (i === -1) { el('h3', '', 'Estación', s); el('div', 'ds', 'Aquí suben y bajan los pasajeros. Las piezas nuevas se añaden justo después.', s); return; }
-    const p = d.pieces[i], P = PIECES[p.t];
+    const ed = UI.root.querySelector('#editor');
+    if (i == null || i >= d.pieces.length) { s.classList.add('hide'); if (ed) ed.classList.remove('ws'); return; }
+    s.classList.remove('hide'); s.innerHTML = ''; if (ed) ed.classList.add('ws');
     const hd = el('div', '', '', s); hd.style.cssText = 'display:flex;align-items:center;gap:6px';
-    el('h3', '', P.name, hd).style.flex = '1';
+    if (i === -1) {
+      el('h3', '', '🏁 Estación', hd).style.flex = '1';
+      UI.btn(hd, '✕', 'ic', () => this.select(null)).style.cssText = 'width:30px;height:30px;font-size:14px';
+      el('div', 'ds', 'Aquí suben y bajan los pasajeros. Mientras la estación esté seleccionada, las piezas nuevas se añaden justo después de ella.', s);
+      return;
+    }
+    const p = d.pieces[i], P = PIECES[p.t];
+    el('h3', '', pieceLabel(p), hd).style.flex = '1';
     UI.btn(hd, '✕', 'ic', () => this.select(null)).style.cssText = 'width:30px;height:30px;font-size:14px';
     el('div', 'ds', `Pieza ${i + 1} de ${d.pieces.length}. ${P.desc}`, s);
-    let pushed = false;
-    for (const q of P.params) {
+    let pushed = false, sec = 0;
+    const list = pieceParams(p.t), ordered = list.filter(q => q.common).concat(list.filter(q => !q.common));
+    for (const q of ordered) {
       if (q.autoHide && p.auto) continue;
-      UI.param(s, q, p[q.k], (v, fin) => {
+      if (q.show && !q.show(p)) continue;
+      if (q.common && sec === 0) { sec = 1; el('div', 'sec', '⚙️ Equipamiento', s).style.cssText = 'border:none;margin-top:4px;padding-top:0'; }
+      if (!q.common && sec < 2) { sec = 2; el('div', 'sec', '📐 Forma de la pieza', s).style.color = '#7fe8ff'; }
+      UI.param(s, q, p[q.k] != null ? p[q.k] : q.def, (v, fin) => {
         if (!pushed) { this.pushUndo(); pushed = true; }
         p[q.k] = v;
+        if (q.k === 'sys') delete p.chain;
         if (q.kind !== 'num') { this.rebuild(true); return; }
         this.scheduleRebuild(fin);
       });
     }
-    const r = el('div', '', '', s); r.style.cssText = 'display:flex;gap:5px;margin-top:10px;flex-wrap:wrap';
-    UI.btn(r, '◀', '', () => this.select(Math.max(-1, i - 1)));
-    UI.btn(r, '▶', '', () => this.select(Math.min(d.pieces.length - 1, i + 1)));
-    UI.btn(r, '⧉', '', () => { if (P.end) return; this.pushUndo(); d.pieces.splice(i + 1, 0, JSON.parse(JSON.stringify(p))); this.sel = i + 1; this.rebuild(true); });
-    UI.btn(r, '🗑 Borrar', 'del', () => { this.pushUndo(); d.pieces.splice(i, 1); this.sel = d.pieces.length ? Math.min(i, d.pieces.length - 1) : null; if (this.sel != null && i > 0) this.sel = i - 1; this.rebuild(true); });
-    // los parámetros "auto" ocultan/enseñan otros: repintar al cambiar
-    s.querySelectorAll('.tog').forEach(t => t.addEventListener('click', () => setTimeout(() => this.fillSide(), 0)));
+    const r = el('div', '', '', s); r.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px';
+    UI.btn(r, '◀ Anterior', '', () => this.select(Math.max(-1, i - 1)));
+    UI.btn(r, 'Siguiente ▶', '', () => this.select(i + 1 < d.pieces.length ? i + 1 : null));
+    UI.btn(r, '⧉ Duplicar', '', () => { if (P.end) return; this.pushUndo(); d.pieces.splice(i + 1, 0, JSON.parse(JSON.stringify(p))); this.sel = i + 1; this.rebuild(true); });
+    UI.btn(r, '🗑 Borrar', 'del', () => { this.pushUndo(); d.pieces.splice(i, 1); this.sel = d.pieces.length && i > 0 ? i - 1 : null; this.rebuild(true); });
   },
   toggleClose() {
     const d = this.design;
@@ -465,13 +528,13 @@ const App = {
     UI.modal('Cómo construir', (b) => {
       b.style.width = 'min(560px,92vw)';
       el('div', '', `
-      <p>🧩 <b>Añadir piezas:</b> elige una categoría abajo y toca una pieza. Se añade al final (o detrás de la pieza seleccionada).</p>
-      <p>👆 <b>Editar:</b> toca cualquier tramo de la vía para seleccionarlo y cambia sus valores en el panel de la derecha. Las piezas con <i>"Ajustar a la velocidad"</i> calculan solas el radio ideal.</p>
-      <p>🔄 <b>Cámara:</b> arrastra para girar, pellizca con dos dedos para acercar y moverte.</p>
-      <p>⭘ <b>Cerrar circuito:</b> une automáticamente el final con la estación (con frenos incluidos).</p>
-      <p>⟲ <b>Ida y vuelta:</b> pon un <i>Pico final</i> o un <i>Lanzador de retorno</i> en Especiales y el tren volverá marcha atrás. En 🎨 eliges cuántas pasadas.</p>
-      <p>▶ <b>Probar:</b> súbete en primera fila. Al terminar verás la emoción, intensidad, náuseas y las fuerzas G.</p>
-      <p>💡 Consejo: después de la estación pon una <i>Subida de cadena</i> o un <i>Lanzador</i>, si no el tren no tendrá fuerza.</p>`, b).style.cssText = 'font-size:13.5px;line-height:1.4';
+      <p>🧩 <b>Añadir piezas:</b> elige una pestaña abajo (Básicas, Subidas y caídas, Inversiones, Especiales) y toca una pieza. Se pone al final de la vía, o justo detrás de la pieza que tengas seleccionada (lo pone encima de las piezas: "➕ Se añadirá…").</p>
+      <p>👆 <b>Editar una pieza:</b> tócala en la barra <b>RECORRIDO</b> de arriba (o directamente en la vía). Se abre un panel a la derecha con sus valores.</p>
+      <p>⚙️ <b>Cadena, frenos, propulsor o lanzador:</b> cualquier pieza puede llevarlos. Selecciónala y en <b>Equipamiento</b> elige el que quieras. Ahí también puedes convertirla en <b>túnel</b>.</p>
+      <p>🔄 <b>Cámara:</b> arrastra con un dedo para girar y pellizca con dos para acercar y moverte. También tienes los botones de la izquierda.</p>
+      <p>⭘ <b>Cerrar circuito:</b> une el final con la estación (con frenos incluidos).</p>
+      <p>⟲ <b>Ida y vuelta:</b> en Especiales pon un <i>Pico final</i> o un <i>Lanzador de retorno</i> y el tren volverá marcha atrás.</p>
+      <p>▶ <b>Probar:</b> te subes en primera fila. Al terminar ves la emoción, intensidad, náuseas y fuerzas G.</p>`, b).style.cssText = 'font-size:13.5px;line-height:1.4';
     });
   },
   /* ---------------- VIAJE ---------------- */

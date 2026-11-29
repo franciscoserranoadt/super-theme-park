@@ -74,13 +74,13 @@ const easeP = t => rampInt(t, 0.35);
 const PIECES = {
   recta: {
     name: 'Recta', cat: 'basicas', desc: 'Tramo recto (mantiene la inclinación).',
-    params: [P('len', 'Longitud', 3, 100, 1, 'm', 12), TG('chain', 'Cadena de subida'), TG('tunnel', 'Túnel')],
+    params: [P('len', 'Longitud', 3, 100, 1, 'm', 12)],
     gen(g, p) { g.phase(p.len, (t, s) => ({ bank: s.bank * (1 - smoother(Math.min(1, t * p.len / 8))) }), (p.chain ? F_CHAIN : 0) | (p.tunnel ? F_TUNNEL : 0)); }
   },
   curva: {
     name: 'Curva', cat: 'basicas', desc: 'Giro con peralte. Puede subir o bajar.',
     params: [DIR, P('ang', 'Ángulo', 15, 360, 15, '°', 90), P('rad', 'Radio', 5, 70, 1, 'm', 16), TG('auto', 'Peralte automático', true), Object.assign(P('per', 'Peralte', 0, 90, 5, '°', 40), { autoHide: 1 }),
-      P('pend', 'Pendiente', -35, 35, 1, '°', 0), TG('chain', 'Cadena de subida'), TG('tunnel', 'Túnel')],
+      P('pend', 'Pendiente', -35, 35, 1, '°', 0)],
     gen(g, p) {
       const A = p.ang * DEG * dirSign(p), L = p.rad * Math.abs(A) * 1.15, pt = p.pend * DEG;
       const per = p.auto ? autoBank(g.vel(), Math.abs(A) / (L * 0.75)) : p.per;
@@ -93,7 +93,7 @@ const PIECES = {
   },
   inclinar: {
     name: 'Subir / bajar', cat: 'basicas', desc: 'Cambia la inclinación de la vía (+ sube, − baja).',
-    params: [P('ang', 'Inclinación', -120, 120, 5, '°', 30), P('rad', 'Suavidad (radio)', 4, 60, 1, 'm', 15), TG('chain', 'Cadena de subida')],
+    params: [P('ang', 'Inclinación', -120, 120, 5, '°', 30), P('rad', 'Suavidad (radio)', 4, 60, 1, 'm', 15)],
     gen(g, p) {
       const pt = p.ang * DEG, L = transLen(g.pitch, pt, p.rad);
       g.phase(L, (t, s) => ({ pitch: s.pitch + (pt - s.pitch) * easeP(t), bank: s.bank * (1 - smoother(t)) }), p.chain ? F_CHAIN : 0);
@@ -167,7 +167,7 @@ const PIECES = {
   },
   tophat: {
     name: 'Top hat', cat: 'colinas', desc: 'Sube en vertical, pasa por arriba y cae en vertical (típica de lanzadas).',
-    params: [P('alt', 'Altura', 20, 150, 1, 'm', 60), TG('chain', 'Cadena de subida')],
+    params: [P('alt', 'Altura', 20, 150, 1, 'm', 60)],
     gen(g, p) {
       const up = Math.PI / 2, v0 = g.vel();
       let R1 = clamp(v0 * v0 / (3.8 * G), 14, 90), L1, h1;
@@ -257,8 +257,8 @@ const PIECES = {
     }
   },
   helice: {
-    name: 'Hélice', cat: 'inversiones', desc: 'Espiral muy peraltada que sube o baja dando vueltas.',
-    params: [DIR, P('n', 'Vueltas', 0.5, 4, 0.25, '', 1), P('rad', 'Radio', 7, 45, 1, 'm', 15), P('alt', 'Altura (+sube, −baja)', -50, 50, 1, 'm', -10), TG('auto', 'Peralte automático', true), Object.assign(P('per', 'Peralte', 0, 85, 5, '°', 60), { autoHide: 1 }), TG('tunnel', 'Túnel')],
+    name: 'Hélice', cat: 'basicas', desc: 'Espiral muy peraltada que sube o baja dando vueltas.',
+    params: [DIR, P('n', 'Vueltas', 0.5, 4, 0.25, '', 1), P('rad', 'Radio', 7, 45, 1, 'm', 15), P('alt', 'Altura (+sube, −baja)', -50, 50, 1, 'm', -10), TG('auto', 'Peralte automático', true), Object.assign(P('per', 'Peralte', 0, 85, 5, '°', 60), { autoHide: 1 })],
     gen(g, p) {
       const A = p.n * TAU * dirSign(p), Lh = p.rad * Math.abs(A);
       const L = Math.sqrt(Lh * Lh + p.alt * p.alt);
@@ -273,25 +273,25 @@ const PIECES = {
   },
   /* ---------- especiales ---------- */
   lanzador: {
-    name: 'Lanzador', cat: 'especiales', desc: 'Motores lineales que disparan el tren (adelante o marcha atrás).',
+    name: 'Lanzador', cat: 'oculto', desc: 'Motores lineales que disparan el tren (adelante o marcha atrás).',
     params: [P('vel', 'Velocidad', 30, 240, 5, 'km/h', 110), P('len', 'Longitud', 15, 90, 1, 'm', 40), OPT('sent', 'Sentido', [['del', 'Adelante'], ['atr', 'Marcha atrás']], 'del')],
     gen(g, p) {
       g.phase(p.len, (t, s) => ({ bank: s.bank * (1 - smoother(t * 3)), pitch: s.pitch * (1 - smoother(t * 3)) }), F_LAUNCH, { sp: p.vel / 3.6, dir: p.sent === 'atr' ? -1 : 1 });
     }
   },
   frenos: {
-    name: 'Frenos', cat: 'especiales', desc: 'Frenos magnéticos que bajan la velocidad.',
+    name: 'Frenos', cat: 'oculto', desc: 'Frenos magnéticos que bajan la velocidad.',
     params: [P('vel', 'Velocidad final', 0, 80, 5, 'km/h', 20), P('len', 'Longitud', 6, 50, 1, 'm', 24)],
     gen(g, p) { g.phase(p.len, (t, s) => ({ bank: s.bank * (1 - smoother(t * 2)), pitch: s.pitch * (1 - smoother(t * 2)) }), F_BRAKE, { sp: p.vel / 3.6 }); }
   },
   propulsor: {
-    name: 'Propulsores', cat: 'especiales', desc: 'Ruedas que empujan el tren a velocidad constante.',
+    name: 'Propulsores', cat: 'oculto', desc: 'Ruedas que empujan el tren a velocidad constante.',
     params: [P('vel', 'Velocidad', 5, 60, 1, 'km/h', 15), P('len', 'Longitud', 6, 60, 1, 'm', 16)],
     gen(g, p) { g.phase(p.len, (t, s) => ({ bank: s.bank * (1 - smoother(t * 2)) }), F_BOOST, { sp: p.vel / 3.6 }); }
   },
   pico: {
     name: 'Pico final', cat: 'especiales', end: true, desc: 'Torre vertical al final: el tren sube y vuelve marcha atrás.',
-    params: [P('alt', 'Altura', 10, 120, 1, 'm', 45), P('ang', 'Ángulo', 45, 90, 1, '°', 90), TG('chain', 'Cadena (tipo Boomerang)')],
+    params: [P('alt', 'Altura', 10, 120, 1, 'm', 45), P('ang', 'Ángulo', 45, 90, 1, '°', 90)],
     gen(g, p) {
       const a = p.ang * DEG, vv = g.vel(), L1 = transLen(g.pitch, a, Math.max(14, vv * vv / (3.4 * G))), h1 = riseOf(g.pitch, a, L1);
       const fl = p.chain ? F_CHAIN : 0;
@@ -300,7 +300,7 @@ const PIECES = {
     }
   },
   retorno: {
-    name: 'Lanzador de retorno', cat: 'especiales', end: true, desc: 'Final de vía que frena el tren y lo lanza marcha atrás.',
+    name: 'Lanzador de retorno', cat: 'especiales', end: true, noSys: true, desc: 'Final de vía que frena el tren y lo lanza marcha atrás.',
     params: [P('vel', 'Velocidad de retorno', 20, 200, 5, 'km/h', 80), P('len', 'Longitud', 20, 80, 1, 'm', 40)],
     gen(g, p) {
       g.phase(p.len, (t, s) => ({ bank: s.bank * (1 - smoother(t * 3)), pitch: s.pitch * (1 - smoother(t * 3)) }), F_LAUNCH, { sp: p.vel / 3.6, dir: -1 });
@@ -308,11 +308,39 @@ const PIECES = {
     }
   }
 };
-const CATS = [['basicas', 'Básicas'], ['colinas', 'Colinas'], ['inversiones', 'Inversiones'], ['especiales', 'Especiales']];
+const CATS = [['basicas', 'Básicas'], ['colinas', 'Subidas y caídas'], ['inversiones', 'Inversiones'], ['especiales', 'Especiales']];
+
+/* ---------- Equipamiento común a cualquier pieza ---------- */
+const SYS_OPTS = [['no', 'Nada'], ['cadena', 'Cadena'], ['prop', 'Propulsor'], ['freno', 'Frenos'], ['lanz', 'Lanzador']];
+const COMMON = [
+  Object.assign(OPT('sys', 'Qué lleva esta pieza', SYS_OPTS, 'no'), { common: 1 }),
+  Object.assign(P('velFreno', 'Frenar hasta', 0, 80, 5, 'km/h', 20), { common: 1, show: p => p.sys === 'freno' }),
+  Object.assign(P('velProp', 'Velocidad de empuje', 5, 60, 1, 'km/h', 15), { common: 1, show: p => p.sys === 'prop' }),
+  Object.assign(P('velLanz', 'Velocidad de lanzamiento', 30, 240, 5, 'km/h', 110), { common: 1, show: p => p.sys === 'lanz' }),
+  Object.assign(OPT('dirLanz', 'Sentido del lanzamiento', [['del', 'Adelante'], ['atr', 'Marcha atrás']], 'del'), { common: 1, show: p => p.sys === 'lanz' }),
+  Object.assign(TG('tunnel', 'Túnel'), { common: 1 })
+];
+function pieceParams(t) { const P_ = PIECES[t]; return P_.noSys ? P_.params : P_.params.concat(COMMON); }
+function sysOf(p) {
+  let f = 0, info = null;
+  const sys = p.sys || (p.chain ? 'cadena' : 'no');
+  if (sys === 'cadena') f |= F_CHAIN;
+  else if (sys === 'freno') { f |= F_BRAKE; info = { sp: (p.velFreno != null ? p.velFreno : 20) / 3.6 }; }
+  else if (sys === 'prop') { f |= F_BOOST; info = { sp: (p.velProp != null ? p.velProp : 15) / 3.6 }; }
+  else if (sys === 'lanz') { f |= F_LAUNCH; info = { sp: (p.velLanz != null ? p.velLanz : 110) / 3.6, dir: p.dirLanz === 'atr' ? -1 : 1 }; }
+  if (p.tunnel) f |= F_TUNNEL;
+  return { f, info };
+}
+function pieceLabel(p) {
+  const P_ = PIECES[p.t]; if (!P_) return '?';
+  const sys = p.sys || (p.chain ? 'cadena' : 'no');
+  if (p.t === 'recta') { if (sys === 'lanz') return 'Lanzador'; if (sys === 'freno') return 'Frenos'; if (sys === 'prop') return 'Propulsores'; if (sys === 'cadena') return 'Recta con cadena'; if (p.tunnel) return 'Túnel'; }
+  return P_.name + (sys === 'cadena' && p.t !== 'cadena' ? ' + cadena' : sys === 'freno' ? ' + frenos' : sys === 'prop' ? ' + propulsor' : sys === 'lanz' ? ' + lanzador' : '');
+}
 
 function autoBank(v, kap) { return clamp(Math.atan(v * v * kap / G) / DEG, 0, 85); }
 const LOOP_C = (() => { let y = 0, m = 0; const n = 400; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; y += Math.sin(TAU * (t - 0.55 * Math.sin(TAU * t) / TAU)) * TAU / n; m = Math.max(m, y); } return m; })();
-function defaultParams(t) { const o = { t }; for (const q of PIECES[t].params) o[q.k] = q.def; return o; }
+function defaultParams(t) { const o = { t }; for (const q of pieceParams(t)) o[q.k] = q.def; return o; }
 
 /* ---------- Generador ---------- */
 class Gen {
@@ -323,6 +351,7 @@ class Gen {
     this.groundY = 0; this.eh = 0;
   }
   phase(L, fn, flags = 0, info) {
+    flags |= this.xf || 0; if (this.xi) info = this.xi;
     const n = Math.max(2, Math.ceil(L / STEP));
     const s0 = { yaw: this.yaw, pitch: this.pitch, bank: this.bank, d: this.d };
     const rh = new V3(-Math.cos(s0.yaw), 0, Math.sin(s0.yaw));
@@ -452,7 +481,10 @@ function buildTrack(design) {
     const a = g.out.length;
     g.piece = i;
     if (!def || ended) { pieceRanges.push([a, a]); continue; }
+    const so = def.noSys ? { f: 0, info: null } : sysOf(pc);
+    g.xf = so.f; g.xi = so.info;
     try { def.gen(g, pc); } catch (e) { error = e; }
+    g.xf = 0; g.xi = null;
     g.wrap();
     pieceRanges.push([a, g.out.length]);
     if (def.end) ended = true;
