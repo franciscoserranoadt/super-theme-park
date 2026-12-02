@@ -3,13 +3,14 @@ const SKIN = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac, 0xd9a066];
 const SHIRT = [0xe53935, 0x1e88e5, 0x43a047, 0xfdd835, 0x8e24aa, 0xfb8c00, 0x00acc1, 0xffffff, 0x263238, 0xec407a, 0x7cb342, 0x5c6bc0];
 const HAIR = [0x2b1b10, 0x4a2f1b, 0x111111, 0xb5832e, 0x7a4a26, 0xdcc48a];
 
-const TrainView = {
-  group: null,
+class TrainMesh {
+  constructor(parent) { this._parent = parent; this.group = null; }
+  get parent() { return this._parent || World.scene; }
   dispose() {
     if (!this.group) return;
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    World.scene.remove(this.group); this.group = null;
-  },
+    this.parent.remove(this.group); this.group = null;
+  }
   build(tr, design) {
     this.dispose();
     const T = tr.T, N = design.cars || T.cars;
@@ -41,11 +42,11 @@ const TrainView = {
     this.riders.forEach((rd, i) => { this.arms.setColorAt(i, c.set(rd.shirt)); });
     g.add(this.arms);
     g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-    World.scene.add(g);
+    this.parent.add(g);
     this.fr = { rider: new V3(), up: new V3(), tan: new V3(), right: new V3(), rail: new V3(), kap: new V3() };
     this.fa = { rider: new V3(), up: new V3(), tan: new V3(), right: new V3(), rail: new V3(), kap: new V3() };
     this.fb = { rider: new V3(), up: new V3(), tan: new V3(), right: new V3(), rail: new V3(), kap: new V3() };
-  },
+  }
   makeCar(T, mats, isFront, isLast, backwards, r) {
     const group = new THREE.Group();
     const L = T.carLen - 0.22, kind = T.train;
@@ -189,8 +190,9 @@ const TrainView = {
       this.riders.push(s);
     }
     return { group, seatGrp, L, povMesh };
-  },
-  setPov(on) { this.pov = on; for (const c of this.cars) if (c.povMesh) c.povMesh.visible = !on; },
+  }
+  setPeople(v) { this.people = v; for (const c of this.cars) c.seatGrp.traverse(o => { if (o.isMesh && o.material === this.mats.people) o.visible = v && !(this.pov && o === c.povMesh); }); if (this.arms) this.arms.visible = v; }
+  setPov(on) { this.pov = on; for (const c of this.cars) if (c.povMesh) c.povMesh.visible = !on; }
   place(s, sim, dt) {
     if (!this.group) return;
     const tr = this.tr, sp = this.T.carLen, m = new THREE.Matrix4();
@@ -225,4 +227,4 @@ const TrainView = {
     });
     this.arms.instanceMatrix.needsUpdate = true;
   }
-};
+}

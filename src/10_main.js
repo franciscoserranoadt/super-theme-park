@@ -1,4 +1,5 @@
 /* ===================== Aplicación ===================== */
+const TrackView = new TrackMesh(), TrainView = new TrainMesh();
 const Cam = {
   mode: 'orbit', target: new V3(0, 10, 20), goal: new V3(0, 10, 20), dist: 70, goalDist: 70, theta: 2.4, phi: 0.42,
   look: { yaw: 0, pitch: 0, drag: false }, chasePos: null, tv: [], tvIdx: -1, tvTarget: new V3(), fov: 62,
@@ -82,6 +83,7 @@ const App = {
   designs: Store.get('designs', []),
   init() {
     if (this._inited) return; this._inited = true;
+    window.STP = { App, Cam, World, TrackView, TrainView, exampleDesign, newDesign, defaultParams, Game, Park, Guests, Fireworks, famousDesign, RIDES };
     const canvas = document.getElementById('gl');
     World.init(canvas); UI.init(); this.bindInput();
     window.addEventListener('resize', () => World.resize());
@@ -114,8 +116,11 @@ const App = {
   bindInput() {
     const cv = document.getElementById('gl');
     const P = new Map(); let pinch = null, tap = null;
+    let painting = false;
     cv.addEventListener('pointerdown', e => {
       cv.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.mode === 'park') painting = P.size === 1 && Game.cam.mode !== 'pov' && Game.pointer('down', e.clientX, e.clientY, 1);
+      if (P.size > 1) painting = false;
       if (P.size === 1) tap = { x: e.clientX, y: e.clientY, t: performance.now() }; else tap = null;
       if (P.size === 2) { const [a, b] = [...P.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
       Cam.look.drag = true;
@@ -124,6 +129,21 @@ const App = {
       const p = P.get(e.pointerId); if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
       if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap = null;
+      if (this.mode === 'park') {
+        const C = Game.cam;
+        if (C.mode === 'pov') { if (P.size === 1) { Cam.look.yaw = clamp(Cam.look.yaw - dx * 0.006, -2.6, 2.6); } return; }
+        if (painting && P.size === 1) { Game.pointer('move', e.clientX, e.clientY, 1); return; }
+        if (P.size === 1) { if (C.mode !== 'park') C.mode = 'park'; const k = C.dist * 0.0021, th = C.theta, fx = -Math.cos(th), fz = -Math.sin(th), rx = Math.sin(th), rz = -Math.cos(th); C.target.x += (fx * dy - rx * dx) * k; C.target.z += (fz * dy - rz * dx) * k; }
+        else if (P.size === 2 && pinch) {
+          const [a, b] = [...P.values()];
+          const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+          C.goalDist = clamp(C.goalDist * pinch.d / Math.max(10, d), 8, 420);
+          if (pinch.ang != null) { let da = ang - pinch.ang; if (da > Math.PI) da -= TAU; if (da < -Math.PI) da += TAU; C.theta += da; }
+          const my = (a.y + b.y) / 2; C.phi = clamp(C.phi + (my - pinch.my) * 0.004, 0.12, 1.45);
+          pinch.d = d; pinch.ang = ang; pinch.my = my; pinch.mx = (a.x + b.x) / 2;
+        }
+        return;
+      }
       const orbiting = this.mode === 'editor' || (this.mode === 'ride' && Cam.mode === 'libre');
       if (P.size === 1) {
         if (orbiting) { Cam.theta += dx * 0.006; Cam.phi += dy * 0.005; }
@@ -138,11 +158,13 @@ const App = {
     });
     const up = e => {
       P.delete(e.pointerId); if (P.size < 2) pinch = null; if (!P.size) Cam.look.drag = false;
-      if (tap && performance.now() - tap.t < 350) this.tap(e.clientX, e.clientY);
+      if (tap && performance.now() - tap.t < 350) { if (this.mode === 'park') { if (!painting || (Game.tool && Game.tool.kind === 'demoler')) Game.pointer('tap', e.clientX, e.clientY, 1); } else this.tap(e.clientX, e.clientY); }
+      if (this.mode === 'park' && Game.tool) Game.tool.last = null;
+      painting = false;
       tap = null;
     };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-    cv.addEventListener('wheel', e => { Cam.goalDist = clamp(Cam.goalDist * (e.deltaY > 0 ? 1.12 : 0.89), 6, 900); e.preventDefault(); }, { passive: false });
+    cv.addEventListener('wheel', e => { if (this.mode === 'park') { Game.cam.goalDist = clamp(Game.cam.goalDist * (e.deltaY > 0 ? 1.12 : 0.89), 8, 420); e.preventDefault(); return; } Cam.goalDist = clamp(Cam.goalDist * (e.deltaY > 0 ? 1.12 : 0.89), 6, 900); e.preventDefault(); }, { passive: false });
   },
   pan(dx, dy) {
     const c = World.camera, k = Cam.dist * 0.0022;
@@ -167,7 +189,9 @@ const App = {
   },
   back() {
     const m = UI.root.querySelector('.modal'); if (m) { m.remove(); return; }
+    if (this.mode === 'park') { if (Game.cam.mode === 'pov') { Game.exitPov(); const x = UI.root.querySelector('.povx'); if (x) x.remove(); } else if (Game.tool) Game.setTool(null); else if (Game.sel) Game.select(null); else Game.menuPanel(); return; }
     if (this.mode === 'ride') this.exitRide();
+    else if (this.mode === 'editor' && this.returnToPark) { this.saveNow(); Game.resume(); }
     else if (this.mode === 'editor') this.showMenu();
     else if (window.Android) window.Android.exit();
   },
@@ -200,6 +224,8 @@ const App = {
   /* ---------------- MENÚ ---------------- */
   showMenu() {
     this.mode = 'menu'; Sound.stopRide(); UI.clear();
+    if (typeof Park !== 'undefined' && Park.group) Park.group.visible = false;
+    World.setTime(Settings.night ? 22.5 : 13, true);
     this.demoIdx = (this.demoIdx == null ? Math.floor(Math.random() * EXAMPLES.length) : (this.demoIdx + 1) % EXAMPLES.length);
     const d = exampleDesign(this.demoIdx); d.instant = true;
     this.loadDesign(d);
@@ -208,14 +234,37 @@ const App = {
     const s = UI.screen('menu');
     const col = el('div', 'mcol', '', s);
     el('div', 'logo', 'Super<br>Theme Park', col);
-    el('div', 'sub', 'Constructor de montañas rusas', col);
-    UI.btn(col, '🎢&nbsp; Nueva montaña rusa', 'pri', () => this.pickType());
-    UI.btn(col, '📂&nbsp; Mis montañas rusas (' + this.designs.length + ')', '', () => this.myList());
-    UI.btn(col, '⭐&nbsp; Ejemplos para montar', '', () => this.examples());
+    el('div', 'sub', 'Tu parque de atracciones', col);
+    const saved = Store.get('park', null);
+    if (saved) UI.btn(col, '▶&nbsp; Continuar: ' + escapeHtml(saved.name || 'Mi parque'), 'go', () => { Sound.ok(); Game.start(saved); });
+    UI.btn(col, '🏰&nbsp; Nuevo parque', saved ? '' : 'pri', () => this.newPark(!!saved));
+    UI.btn(col, '🎢&nbsp; Diseñador de montañas rusas', '', () => this.designerMenu());
+    UI.btn(col, '⭐&nbsp; Montar en las famosas', '', () => this.examples());
     UI.btn(col, '⚙️&nbsp; Ajustes', '', () => this.settings());
     el('div', 'chip', 'Ahora en pantalla: <b>' + d.name + '</b> · ' + COASTER_TYPES[d.type].short, col).style.cssText = 'margin-top:6px;align-self:flex-start';
     el('div', 'ver', 'v' + (window.Android && window.Android.gameVersion ? window.Android.gameVersion() : '1'), s);
     if (Settings.music) Sound.startMusic();
+  },
+  newPark(overwrite) {
+    UI.modal('Nuevo parque', (b, close) => {
+      b.style.width = 'min(460px,92vw)';
+      el('div', 'hint', 'Nombre del parque', b);
+      const inp = el('input', '', null, b); inp.type = 'text'; inp.value = 'Mi parque'; inp.maxLength = 30;
+      let unl = false;
+      UI.param(b, { k: 'm', kind: 'opt', label: 'Modo de juego', opts: [['dinero', '💶 Con dinero (60.000 €)'], ['libre', '♾ Libre (dinero ilimitado)']] }, 'dinero', v => unl = v === 'libre');
+      if (overwrite) el('div', 'wn', '⚠ Se borrará el parque guardado.', b);
+      const r = el('div', 'brow', '', b);
+      UI.btn(r, 'Cancelar', '', close);
+      UI.btn(r, '🏰 ¡Crear!', 'pri', () => { close(); Sound.ok(); Store.set('park', null); Game.start({ name: inp.value || 'Mi parque', unlimited: unl }); if (!Store.get('parkhelp', false)) { Store.set('parkhelp', true); setTimeout(() => Game.help(), 500); } });
+    });
+  },
+  designerMenu() {
+    UI.modal('Diseñador de montañas rusas', (b, close) => {
+      const c = el('div', 'mcol', '', b); c.style.width = 'min(320px,80vw)';
+      UI.btn(c, '🎢 Nueva montaña rusa', 'pri', () => { close(); this.pickType(); });
+      UI.btn(c, '📂 Mis montañas rusas (' + this.designs.length + ')', '', () => { close(); this.myList(); });
+      el('div', 'hint', 'Lo que diseñes aquí lo podrás colocar en tu parque desde Montañas rusas → Mis diseños.', c);
+    });
   },
   pickType() {
     UI.modal('Elige el tipo de montaña rusa', (b, close) => {
@@ -246,6 +295,12 @@ const App = {
     UI.modal('Ejemplos', (b, close) => {
       el('div', 'hint', 'Móntate en ellas o haz una copia para modificarla a tu gusto.', b).style.marginBottom = '8px';
       const L = el('div', 'list', '', b);
+      FAMOUS.forEach((e, i) => {
+        const T = COASTER_TYPES[e.type];
+        const r = el('div', 'row', `<div class="sw" style="background:linear-gradient(140deg,${e.colors.track},${e.colors.train})"></div><div class="tx"><b>${e.name}</b><span>Inspirada en ${e.insp} · ${e.info}</span></div>`, L);
+        UI.btn(r, '▶ Montar', 'go', () => { close(); const d = famousDesign(i); this.fromMenu = true; this.loadDesign(d); this.startRide(); });
+        UI.btn(r, '✏️ Copia', '', () => { close(); const d = famousDesign(i); d.example = false; d.id = newDesign(d.type).id; this.openEditor(d, true); });
+      });
       EXAMPLES.forEach((e, i) => {
         const T = COASTER_TYPES[e.type];
         const r = el('div', 'row', `<div class="sw" style="background:linear-gradient(140deg,${T.grad[0]},${T.grad[1]})"></div><div class="tx"><b>${e.name}</b><span>${T.name}${e.backwards ? ' · asientos al revés' : ''}</span></div>`, L);
@@ -256,11 +311,11 @@ const App = {
   },
   settings() {
     UI.modal('Ajustes', (b, close) => {
-      const q = { k: 'q', kind: 'opt', label: 'Calidad gráfica (se aplica al reiniciar)', opts: [['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']] };
+      const q = { k: 'q', kind: 'opt', label: 'Calidad gráfica (se aplica al reiniciar)', opts: [['ultra', 'Ultra'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']] };
       UI.param(b, q, Settings.quality, v => { Settings.quality = v; saveSettings(); this.needReload = true; });
       UI.param(b, { k: 's', kind: 'tog', label: 'Sonido' }, Settings.sound, v => Sound.setSound(v));
       UI.param(b, { k: 'm', kind: 'tog', label: 'Música de feria' }, Settings.music, v => Sound.setMusic(v));
-      UI.param(b, { k: 'n', kind: 'tog', label: 'Modo noche (luces y neones)' }, World.night, v => { Settings.night = v; saveSettings(); World.setNight(v); });
+      if (this.mode !== 'park') UI.param(b, { k: 'n', kind: 'tog', label: 'Modo noche en el diseñador' }, World.night, v => { Settings.night = v; saveSettings(); World.setNight(v); });
       const r = el('div', '', '', b); r.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:10px';
       UI.btn(r, 'Cerrar', 'pri', () => { close(); if (this.needReload) { this.needReload = false; UI.confirm('Para cambiar la calidad hay que reiniciar el juego.', 'Reiniciar', () => location.reload()); } });
     });
@@ -282,7 +337,7 @@ const App = {
     UI.clear();
     const s = UI.screen('editor');
     const top = el('div', '', '', s); top.id = 'topbar';
-    UI.btn(top, '←', 'ic', () => this.showMenu());
+    UI.btn(top, this.returnToPark ? '← Parque' : '←', this.returnToPark ? 'pri' : 'ic', () => { if (this.returnToPark) { this.saveNow(); Game.resume(); } else this.showMenu(); });
     const nm = el('div', 'glass nm', escapeHtml(this.design.name) + ' <span style="opacity:.6;font-weight:600">· ' + COASTER_TYPES[this.design.type].short + '</span>', top);
     nm.addEventListener('click', () => this.rideSettings());
     el('div', '', '', top).style.flex = '1';
@@ -513,7 +568,7 @@ const App = {
         const w = el('div', 'swatches', '', b);
         for (const c of PALETTE) {
           const s = el('div', 'swc' + (d.colors[key] === c ? ' sel' : ''), '', w); s.style.background = c;
-          s.addEventListener('click', () => { Sound.ui(); d.colors[key] = c; w.querySelectorAll('.swc').forEach(x => x.classList.remove('sel')); s.classList.add('sel'); TrackView.mats = {}; rb(); });
+          s.addEventListener('click', () => { Sound.ui(); d.colors[key] = c; w.querySelectorAll('.swc').forEach(x => x.classList.remove('sel')); s.classList.add('sel'); rb(); });
         }
       };
       sw('Color de la vía', 'track'); if (T.track !== 'acero' && T.track !== 'hiper') sw(T.track === 'madera' ? 'Color de la plataforma' : 'Color de la estructura', 'spine');
@@ -605,6 +660,7 @@ const App = {
   },
   /* ---------------- bucle ---------------- */
   update(dt) {
+    if (this.mode === 'park') { Game.update(dt); World.update(dt, Game.cam.target); return; }
     let focus = null;
     TrainView.setPov(this.mode === 'ride' && Cam.mode === 'pov');
     if (this.mode === 'editor') {
@@ -654,5 +710,5 @@ function typeIcon(k) {
   return `<svg width="120" height="80" viewBox="0 0 120 80"><path d="${paths[k]}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
-window.SuperThemePark = App; window.STP = { App, Cam, World, TrackView, TrainView, exampleDesign, newDesign, defaultParams };
+window.SuperThemePark = App;
 if (document.readyState === 'complete') App.init(); else window.addEventListener('load', () => App.init());

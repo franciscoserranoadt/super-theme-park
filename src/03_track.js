@@ -152,9 +152,9 @@ const PIECES = {
       let L = p.len;
       if (p.auto) {
         const v = g.vel();
-        if (H >= 0) { const vt2 = Math.max(4, v * v - 2 * G * H); L = Math.PI * Math.sqrt(2 * Math.max(1, H) * vt2 / (1.25 * G)); }
+        if (H >= 0) { const vt2 = Math.max(4, v * v - 2 * G * H); L = Math.max(Math.PI * Math.sqrt(2 * Math.max(1, H) * vt2 / (1.25 * G)), Math.PI * Math.sqrt(2 * Math.max(1, H) * v * v / (3.2 * G))); }
         else { const vb2 = v * v + 2 * G * -H; L = Math.PI * Math.sqrt(2 * -H * vb2 / (2.2 * G)); }
-        L = clamp(L, 12, 180);
+        L = clamp(L, 12, 260);
       }
       const hOf = A => { let h = 0; const n = 80; for (let i = 0; i < n / 2; i++) { const t = (i + 0.5) / n; h += Math.sin(Math.atan(A * Math.sin(TAU * t))) * L / n; } return h; };
       let lo = 0, hi = 60, sgn = Math.sign(H) || 1, Ht = Math.abs(H);
@@ -170,20 +170,21 @@ const PIECES = {
     params: [P('alt', 'Altura', 20, 150, 1, 'm', 60)],
     gen(g, p) {
       const up = Math.PI / 2, v0 = g.vel();
-      let R1 = clamp(v0 * v0 / (3.8 * G), 14, 90), L1, h1;
+      let R1 = clamp(v0 * v0 / (4.2 * G), 14, 45), L1, h1;
       for (let k = 0; k < 20; k++) { L1 = transLen(0, up, R1); h1 = riseOf(0, up, L1); if (h1 <= p.alt - 0.5) break; R1 *= 0.9; }
       const vt = Math.sqrt(Math.max(9, v0 * v0 - 2 * G * p.alt));
-      const R2 = clamp(vt * vt / (1.9 * G), 6, 60);
+      const R2 = clamp(vt * vt / (2.2 * G), 6, 32);
       const L2t = transLen(up, -up, R2);
       const vb = Math.sqrt(vt * vt + 2 * G * p.alt);
-      let R3 = clamp(vb * vb / (3.6 * G), 16, 100), L4, h4;
+      let R3 = clamp(vb * vb / (4.2 * G), 16, 50), L4, h4;
       for (let k = 0; k < 20; k++) { L4 = transLen(-up, 0, R3); h4 = -riseOf(-up, 0, L4); if (h4 <= p.alt - 0.5) break; R3 *= 0.9; }
-      const vert = Math.max(0.5, p.alt - h1);
+      const crest = riseOf(up, -up, L2t) > -1e9 ? (() => { let h = 0; const n = 60; for (let i = 0; i < n / 2; i++) { const t = (i + 0.5) / n; h += Math.sin(up + (-2 * up) * easeP(t)) * L2t / n; } return h; })() : 0;
+      const vert = Math.max(0.5, p.alt - h1 - crest);
       const fl = p.chain ? F_CHAIN : 0;
       g.phase(L1, (t, s) => ({ pitch: s.pitch + (up - s.pitch) * easeP(t), bank: s.bank * (1 - smoother(t)) }), fl);
       g.phase(vert, () => ({}), fl);
       g.phase(L2t, (t, s) => ({ pitch: s.pitch + (-up - s.pitch) * easeP(t) }), fl);
-      g.phase(Math.max(0.5, p.alt - h4), () => ({}));
+      g.phase(Math.max(0.5, vert + h1 - h4), () => ({}));
       g.phase(L4, (t, s) => ({ pitch: s.pitch * (1 - easeP(t)) }));
     }
   },
@@ -228,6 +229,7 @@ const PIECES = {
     params: [TG('auto', 'Ajustar a la velocidad', true), Object.assign(P('rad', 'Radio', 6, 30, 1, 'm', 10), { autoHide: 1 }), DIR],
     gen(g, p) {
       const k = 0.35, v = g.vel(), R = p.auto ? clamp(v * v / (5.2 * G), 6, 30) : p.rad;
+      g._lastR = R;
       g.phase(Math.PI * R * 1.1, (t, s) => ({ pitch: s.pitch + Math.PI * (t - 0.5 * Math.sin(Math.PI * t) / Math.PI), bank: s.bank * (1 - smoother(t * 3)) }));
       g.flip();
       g.phase(14, (t, s) => ({ bank: s.bank + dirSign(p) * Math.PI * smoother(t) }));
@@ -253,7 +255,7 @@ const PIECES = {
     gen(g, p) {
       PIECES.immelmann.gen(g, p);
       g.phase(6, (t, s) => ({ pitch: s.pitch * (1 - smoother(t)), bank: s.bank * (1 - smoother(t)) }));
-      PIECES.picado.gen(g, { auto: p.auto, rad: p.rad, dir: p.dir === 'izq' ? 'der' : 'izq' });
+      PIECES.picado.gen(g, { auto: false, rad: g._lastR || p.rad, dir: p.dir === 'izq' ? 'der' : 'izq' });
     }
   },
   helice: {
@@ -407,6 +409,10 @@ function riderBaseY(T) { return T.hang ? 3.1 : 1.0 + T.h + 0.15; }
 
 /* Cierra el circuito con una curva de Hermite hasta el inicio de la estación */
 function genClose(g, target) {
+  {
+    const v = g.vel(), L = clamp(v * v / 22, 30, 60);
+    g.phase(L, (t, s) => ({ pitch: s.pitch * (1 - smoother(t)), bank: s.bank * (1 - smoother(t)) }), F_BRAKE | F_BOOST, { sp: 8 });
+  }
   const P0 = g.pos.clone(), T0 = new V3(Math.sin(g.yaw) * Math.cos(g.pitch), Math.sin(g.pitch), Math.cos(g.yaw) * Math.cos(g.pitch));
   const P1 = target.clone(), T1 = new V3(0, 0, 1);
   const dist = P0.distanceTo(P1);
@@ -455,9 +461,8 @@ function genClose(g, target) {
     const s = (i + 1) * total / n;
     const blendIn = smoother(s / 15), blendOut = smoother((total - s) / 12);
     const bank = (g.bank * (1 - blendIn) + b * blendIn) * blendOut;
-    const br = s > brakeFrom || s < brakeIn;
-    const fl = F_BOOST | (br ? F_BRAKE : 0);
-    g.out.push({ p: res[i], yaw: yaws[i], pitch: pitches[i], bank, d: 0, flags: fl, piece: g.piece, sp: s > brakeFrom ? 4.5 : br ? 8 : 4, dir: 1 });
+    const fl = F_BOOST | F_BRAKE;
+    g.out.push({ p: res[i], yaw: yaws[i], pitch: pitches[i], bank, d: 0, flags: fl, piece: g.piece, sp: s > brakeFrom ? 4.5 : 8, dir: 1 });
   }
   g.pos.copy(P1); g.yaw = 0; g.pitch = 0; g.bank = 0;
 }

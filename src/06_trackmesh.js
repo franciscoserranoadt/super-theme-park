@@ -7,14 +7,19 @@ const STYLES = {
   madera: { gauge: 0.55, flat: true, deck: { oy: -0.23, w: 1.95, h: 0.36 }, ties: 'none' }
 };
 
-const TrackView = {
-  group: null, mats: {}, chainTex: null, night: false,
-  material(key, make) { if (!this.mats[key]) this.mats[key] = make(); return this.mats[key]; },
-  dispose() {
+class TrackMesh {
+  constructor(parent) { this._parent = parent; this.group = null; this.night = false; TrackMesh.all.add(this); }
+  get parent() { return this._parent || World.scene; }
+  get mats() { return TrackMesh.mats; }
+  get chainTex() { return TrackMesh.chainTex; }
+  set chainTex(v) { TrackMesh.chainTex = v; }
+  material(key, make) { if (!TrackMesh.mats[key]) TrackMesh.mats[key] = make(); return TrackMesh.mats[key]; }
+  dispose(forget) {
+    if (forget) TrackMesh.all.delete(this);
     if (!this.group) return;
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
-    World.scene.remove(this.group); this.group = null;
-  },
+    this.parent.remove(this.group); this.group = null;
+  }
   railFrames(tr, a, b) {
     const fr = [], n = tr.n;
     for (let i = a; i < b; i++) {
@@ -26,7 +31,7 @@ const TrackView = {
       fr.push({ c: tr.rail[ii], r, u, t, s: tr.s[ii], i: ii });
     }
     return fr;
-  },
+  }
   build(tr, design) {
     this.dispose();
     const T = tr.T, st = STYLES[T.track], col = design.colors;
@@ -86,15 +91,15 @@ const TrackView = {
     this.buildLights(tr, fr, st, g, design);
     // marcador del final
     this.buildMarker(tr, g);
-    World.scene.add(g);
+    this.parent.add(g);
     this.setNight(World.night);
-  },
+  }
   ranges(tr, flag) {
     const out = []; let a = -1;
     for (let i = 0; i < tr.n; i++) { const on = (tr.flags[i] & flag) !== 0; if (on && a < 0) a = i; if (!on && a >= 0) { out.push([a, i]); a = -1; } }
     if (a >= 0) out.push([a, tr.n]);
     return out;
-  },
+  }
   buildZones(tr, fr, st, g, dark) {
     // cadena
     const ch = new GB();
@@ -160,7 +165,7 @@ const TrackView = {
       const m = new THREE.Mesh(tu.build(), this.material('tunnel', () => new THREE.MeshStandardMaterial({ color: 0x5f6368, roughness: 0.95, side: THREE.DoubleSide, map: Tex.paving() })));
       m.castShadow = true; m.receiveShadow = true; g.add(m);
     }
-  },
+  }
   buildSupports(tr, fr, st, g, supMat, dark) {
     const T = tr.T;
     // rejilla espacial para comprobar obstáculos
@@ -282,7 +287,7 @@ const TrackView = {
       foot.forEach((f, k) => { m4.makeScale(f[3], 1, f[3]); m4.setPosition(f[0], f[1] + 0.2, f[2]); im.setMatrixAt(k, m4); });
       im.receiveShadow = true; im.castShadow = true; g.add(im);
     }
-  },
+  }
   buildStation(tr, fr, st, g, design) {
     const T = tr.T;
     const a = fr[0], L = tr.stationLen;
@@ -326,7 +331,7 @@ const TrackView = {
     const lm = new THREE.Mesh(lg.build(), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3d6).multiplyScalar(4), toneMapped: false }));
     sg.add(lm); this.stationLights = lm;
     sg.position.x = a.c.x; // la estación siempre está en el origen y mirando a +Z
-  },
+  }
   buildLights(tr, fr, st, g, design) {
     const pts = []; let last = -9;
     const oy = st.spine && st.spine.oy > 0 ? st.spine.oy + 0.33 : (st.flat ? -0.05 : 0.02);
@@ -343,7 +348,7 @@ const TrackView = {
       }
     });
     im.frustumCulled = false; g.add(im); this.nightLights = im;
-  },
+  }
   buildMarker(tr, g) {
     this.marker = null;
     if (tr.closedLoop || tr.ended) return;
@@ -354,7 +359,7 @@ const TrackView = {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.08, 8, 40), mat); grp.add(ring);
     const m = new THREE.Matrix4().makeBasis(new V3().crossVectors(u, t), u, t); grp.quaternion.setFromRotationMatrix(m);
     grp.position.copy(p); g.add(grp); this.marker = grp;
-  },
+  }
   highlight(tr, pieceIdx, color) {
     if (this.hl) { this.group && this.group.remove(this.hl); this.hl.geometry.dispose(); this.hl = null; }
     if (pieceIdx == null || !this.group) return;
@@ -365,14 +370,15 @@ const TrackView = {
     const gb = new GB(); gb.tube(fr, 0, 0, 1.25, 10, false);
     const m = new THREE.Mesh(gb.build(), new THREE.MeshBasicMaterial({ color: new THREE.Color(color || 0x30e0ff).multiplyScalar(1.4), transparent: true, opacity: 0.32, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     m.renderOrder = 5; this.group.add(m); this.hl = m;
-  },
+  }
   setNight(n) {
     this.night = n;
     if (this.nightLights) this.nightLights.visible = n;
     if (this.signMat) this.signMat.emissiveIntensity = n ? 0.9 : 0.0;
-  },
+  }
   update(dt, chainSpeed) {
     if (this.chainTex) this.chainTex.offset.x -= dt * (chainSpeed || 4) * 1.2;
     if (this.marker) { const k = 1 + Math.sin(World.t * 4) * 0.12; this.marker.children[1].scale.set(k, k, k); }
   }
-};
+}
+TrackMesh.mats = {}; TrackMesh.chainTex = null; TrackMesh.all = new Set();

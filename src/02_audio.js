@@ -23,6 +23,12 @@ const Sound = {
     o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, c.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + d);
     o.connect(g); g.connect(this.master); o.start(); o.stop(c.currentTime + d + 0.02);
   },
+  boom(dist) {
+    if (!this.ctx) return; const c = this.ctx, src = this.noiseSrc(), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'lowpass'; f.frequency.value = 300 + Math.random() * 300; const v = clamp(1.2 - dist / 500, 0.08, 0.9) * 0.5;
+    const t = c.currentTime + dist / 340 * 0.25; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+    src.connect(f); f.connect(g); g.connect(this.master); src.start(t); src.stop(t + 1.3);
+  },
   ui() { this.click(1200, 0.04, 0.06, 'triangle'); },
   ok() { this.click(660, 0.08, 0.08, 'triangle'); setTimeout(() => this.click(990, 0.12, 0.08, 'triangle'), 70); },
   startRide(wood) {

@@ -1,6 +1,17 @@
 # Super Theme Park 🎢
 
-Constructor de montañas rusas en 3D para Android (motor three.js r187, licencia MIT).
+Juego de gestión de parques de atracciones en 3D para Android, al estilo RollerCoaster Tycoon (motor three.js r187, licencia MIT).
+
+## El parque
+- Cuadrícula de 96×96 casillas: caminos (5 tipos), filas de cola con vallas, suelos (tierra, arena, baldosas, mármol, flores, agua…)
+- 16 atracciones animadas: norias, tiovivo, torre de caída, barco pirata, péndulo gigante, sillas voladoras, StarFlyer, tazas, autos de choque, Top Spin, pulpo, Ranger, torre mirador, casa del terror, tobogán
+- 11 montañas rusas inspiradas en atracciones reales (Dragon Khan, Batman Gotham City Escape, Red Force, Shambhala, Kingda Ka, Boomerang, El Toro, Tatsu, Millennium Force, Big Thunder Mountain, Nemesis) + las que diseñes tú
+- Tiendas, aseos, cajeros, farolas, papeleras, bancos, árboles y monumentos
+- Visitantes con necesidades, colas, opiniones, basura y limpiadores
+- Economía (entradas, billetes, mantenimiento) o modo libre con dinero ilimitado
+- Día y noche continuos, luces nocturnas y fuegos artificiales configurables
+
+## Diseñador de montañas rusas
 
 ## Tipos de montaña rusa
 - **Acero con loopings** · **Madera** (estructura en celosía y traqueteo) · **Invertida / colgada** (pies colgando)

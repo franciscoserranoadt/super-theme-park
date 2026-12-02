@@ -58,7 +58,7 @@ class Sim {
       const target = launchSp * launchDir;
       const acts = launchDir > 0 ? v > -0.6 : true;
       if (acts) {
-        const acc = 13 * (fLaunch / N);
+        const acc = 15 * (fLaunch / N);
         if (v < target) { v = Math.min(target, v + acc * dt); this.launching = 1; }
         else if (launchDir < 0 && v > target) { v = Math.max(target, v - acc * 1.3 * dt); this.launching = 1; }
       }
@@ -68,7 +68,7 @@ class Sim {
     if (fBrake > 0 && Math.abs(v) > brakeSp) {
       const rem = Math.max(1, (this._brem || 1) + (this.N - 1) * this.spacing * 0.5);
       const need = (v * v - brakeSp * brakeSp) / (2 * rem);
-      const dec = clamp(Math.max(9.5 * (fBrake / N), need), 0, 24) * dt;
+      const dec = clamp(Math.max(9.5 * (fBrake / N), need), 0, 30) * dt;
       v = Math.sign(v) * Math.max(brakeSp, Math.abs(v) - dec); this.braking = 1;
     }
     // ruedas propulsoras
