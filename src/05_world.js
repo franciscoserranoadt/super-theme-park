@@ -188,8 +188,8 @@ varying vec3 vDir;
 void main(){
   vec3 d = normalize(vDir); float y = d.y;
   float sd = max(dot(d, sunDir), 0.0);
-  vec3 zen = mix(vec3(0.06,0.24,0.66), vec3(0.003,0.006,0.02), night);
-  vec3 hor = mix(vec3(0.62,0.76,0.92), vec3(0.025,0.04,0.09), night);
+  vec3 zen = mix(vec3(0.06,0.24,0.66), vec3(0.006,0.012,0.04), night);
+  vec3 hor = mix(vec3(0.62,0.76,0.92), vec3(0.05,0.075,0.15), night);
   vec3 col = mix(hor, zen, pow(clamp(y,0.0,1.0), 0.5));
   float lowS = 1.0 - smoothstep(-0.05, 0.45, sunDir.y);
   col += (1.0-night) * vec3(1.0,0.45,0.18) * pow(sd, 6.0) * 0.55 * (1.0 - smoothstep(0.0, 0.5, y)) * (0.4 + lowS);
@@ -197,7 +197,7 @@ void main(){
   if (night > 0.5) {
     vec2 sp = d.xz / (abs(y) + 0.25) * 140.0; float st = hash(floor(sp));
     col += vec3(0.9,0.95,1.0) * step(0.9975, st) * smoothstep(0.0, 0.15, y) * (0.6 + 0.4*sin(time*3.0 + st*80.0)) * 3.0;
-    col += vec3(0.8,0.85,1.0) * pow(sd, 3000.0) * 12.0 + vec3(0.2,0.25,0.4)*pow(sd,40.0)*0.25;
+    col += vec3(0.9,0.93,1.0) * smoothstep(0.99955, 0.9997, sd) * 6.0 + vec3(0.25,0.3,0.45)*pow(sd,30.0)*0.5;
   }
   if (y > 0.0) {
     vec2 uv = d.xz / (y + 0.10) * 0.9 + vec2(time*0.004, time*0.0015);
@@ -367,10 +367,10 @@ const World = {
     const s = this.scene, low = smooth((0.35 - el) / 0.35) * (1 - nf);
     this.skyMat.uniforms.night.value = nf;
     const day = new THREE.Color(0xfff1dc).lerp(new THREE.Color(0xff9a50), low * 0.8);
-    this.sun.color.copy(day).lerp(new THREE.Color(0x9fb4ff), nf);
-    this.sun.intensity = lerp(3.0 * (1 - low * 0.4), 0.7, nf);
-    this.hemi.color.set(0xcfe6ff).lerp(new THREE.Color(0x4a5f9a), nf); this.hemi.groundColor.set(0x4d6b35).lerp(new THREE.Color(0x141a22), nf); this.hemi.intensity = lerp(0.55, 1.25, nf);
-    s.fog.color.set(0xa8c2dc).lerp(new THREE.Color(0xd8a080), low * 0.35).lerp(new THREE.Color(0x070b16), nf); s.fog.near = lerp(250, 120, nf); s.fog.far = lerp(2600, 1500, nf);
+    this.sun.color.copy(day).lerp(new THREE.Color(0xc4d3ff), nf);
+    this.sun.intensity = lerp(3.0 * (1 - low * 0.4), 1.7, nf);
+    this.hemi.color.set(0xcfe6ff).lerp(new THREE.Color(0x8fa3d6), nf); this.hemi.groundColor.set(0x4d6b35).lerp(new THREE.Color(0x2b3646), nf); this.hemi.intensity = lerp(0.55, 1.9, nf);
+    s.fog.color.set(0xa8c2dc).lerp(new THREE.Color(0xd8a080), low * 0.35).lerp(new THREE.Color(0x0e1628), nf); s.fog.near = lerp(250, 300, nf); s.fog.far = lerp(2600, 2200, nf);
     if (this.waterMat) { this.waterMat.uniforms.night.value = nf; this.waterMat.uniforms.fogColor.value.copy(s.fog.color); }
     if (force || this._envNf == null || Math.abs(nf - this._envNf) > 0.08 || Math.abs(h - this._envH) > 0.75) {
       this._envNf = nf; this._envH = h;
@@ -379,9 +379,9 @@ const World = {
       this.envRT = this.pmrem.fromScene(es, 0.02);
       s.environment = this.envRT.texture;
     }
-    s.environmentIntensity = lerp(1.0, 0.6, nf);
-    if (this.post) { this.post.comp.uniforms.strength.value = lerp(0.3, 1.0, nf); this.post.comp.uniforms.exposure.value = lerp(1.0, 1.45, nf); }
-    this.renderer.toneMappingExposure = lerp(0.85, 1.2, nf);
+    s.environmentIntensity = lerp(1.0, 0.85, nf);
+    if (this.post) { this.post.comp.uniforms.strength.value = lerp(0.3, 0.6, nf); this.post.comp.uniforms.exposure.value = lerp(1.0, 1.75, nf); }
+    this.renderer.toneMappingExposure = lerp(0.85, 1.45, nf);
     this.nightF = nf;
     const n = nf > 0.5;
     if (n !== this.night || force) {

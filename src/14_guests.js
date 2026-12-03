@@ -46,7 +46,7 @@ class Guest {
   place(i, j) { this.ci = this.ni = i; this.cj = this.nj = j; this.x = Park.cx(i); this.z = Park.cx(j); }
   board(ride) { this.state = 'montando'; this.visible = false; this.target = null; }
   unboard(obj, game) {
-    const d = obj.def, ex = obj.exitTile;
+    const d = obj.def, ex = game.exitTileFor ? game.exitTileFor(obj) : obj.exitTile;
     this.state = 'andar'; this.visible = true; this.place(ex[0], ex[1]); this.pi = -1;
     this.rides++; this.history.unshift(obj.id); if (this.history.length > 4) this.history.pop();
     const E = obj.rating ? obj.rating.E : d.E, I = obj.rating ? obj.rating.I : d.I, N = obj.rating ? obj.rating.N : d.N;
@@ -66,7 +66,7 @@ class Guest {
     const G_ = Game, r = Math.random;
     this.target = null;
     if (this.staff) return;
-    const leave = this.happy < 0.2 || this.energy < 0.08 || (this.money < 3 && r() < 0.4) || this.timeIn > 9 * 60 || (G_.hour >= 22.8 || G_.hour < 7) && r() < 0.5;
+    const leave = this.happy < 0.2 || this.energy < 0.08 || (this.money < 3 && r() < 0.4) || this.timeIn > 9 * 60;
     if (leave) { this.target = G_.gateObj; if (this.happy < 0.2) this.think('Me voy, este parque no me gusta', false); else if (this.money < 3) this.think('Me he quedado sin dinero', false); return; }
     let want = null;
     if (this.toilet > 0.72) want = s => s.def.eff.toilet;

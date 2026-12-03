@@ -151,7 +151,8 @@ input[type=text]{width:100%;font-size:16px;padding:9px 11px;border-radius:10px;b
 .tcard .tp{font-size:10.5px;color:#9dffd6;margin-top:2px}
 .tcard .sw{width:40px;height:28px;border-radius:7px;border:2px solid rgba(255,255,255,.4);margin:3px 0}
 .tcard .sw.q{background-image:repeating-linear-gradient(90deg,transparent 0 8px,rgba(255,255,255,.7) 8px 10px)!important}
-.toolhint{position:absolute;left:50%;top:54px;transform:translateX(-50%);display:flex;gap:7px;align-items:center;padding:6px 8px 6px 12px;font-size:13px;pointer-events:auto;max-width:94vw}
+.toolhint{position:absolute;left:6px;right:52px;bottom:68px;display:flex;gap:6px;align-items:center;padding:5px 6px 5px 12px;font-size:12.5px;pointer-events:auto}
+.toolhint>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toolhint .btn{padding:7px 11px;font-size:13px}
 .pinfo{position:absolute;right:48px;top:54px;width:270px;max-height:calc(100vh - 130px);overflow-y:auto;padding:10px 12px;pointer-events:auto}
 .ihd{display:flex;align-items:center;gap:6px;margin-bottom:4px}.ihd h3{flex:1;margin:0;font-size:16px}

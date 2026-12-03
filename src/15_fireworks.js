@@ -15,8 +15,8 @@ const Fireworks = {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA;
-        void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 420.0 / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard; float k = exp(-r*3.5); gl_FragColor = vec4(vC * k * vA * 4.0, k * vA); }`
+        void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 300.0 / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard; float k = exp(-r*6.0); gl_FragColor = vec4(vC * k * vA * 1.6, k * vA); }`
     });
     this.points = new THREE.Points(geo, mat); this.points.frustumCulled = false; this.points.renderOrder = 8;
     parent.add(this.points);
@@ -99,13 +99,13 @@ const Fireworks = {
       if (this.kind[i] === 1 && Math.random() < 0.25 && f > 0.25) this.spawn(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], 0, -0.5, 0, new THREE.Color(B[i * 3], B[i * 3 + 1], B[i * 3 + 2]).multiplyScalar(0.6), 0.6, 0.5, 3, 2, 0);
       this.alpha[i] = a;
       const heat = Math.max(0, f - 0.85) * 4;
-      C[i * 3] = B[i * 3] + heat; C[i * 3 + 1] = B[i * 3 + 1] + heat; C[i * 3 + 2] = B[i * 3 + 2] + heat;
+      C[i * 3] = B[i * 3] + heat * 0.5; C[i * 3 + 1] = B[i * 3 + 1] + heat * 0.5; C[i * 3 + 2] = B[i * 3 + 2] + heat * 0.5;
       if (this.life[i] <= 0) { this.alpha[i] = 0; this.free.push(i); }
     }
     const g = this.points.geometry;
     if (alive || this._wasAlive) { g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.alpha.needsUpdate = true; g.attributes.size.needsUpdate = true; }
     this._wasAlive = alive > 0;
     this.flash *= Math.exp(-dt * 5);
-    if (World.post) World.post.comp.uniforms.flash.value = this.flash * 0.15;
+    if (World.post) World.post.comp.uniforms.flash.value = 0;
   }
 };

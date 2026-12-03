@@ -13,11 +13,53 @@ function add(parent, geo, mat, x, y, z, shadow = true) {
 }
 function gbMesh(parent, gb, mat, shadow = true) { if (!gb.vc) return null; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; }
 // bombillas que se encienden de noche
+let BULBS = null; // si no es null, las bombillas creadas se recogen aquí (iluminación configurable)
 function bulbs(parent, pts, color, r) {
-  const g = new GB(); const sp = new THREE.SphereGeometry(r || 0.16, 6, 4);
-  for (const p of pts) g.geo(sp, new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]));
-  const m = new THREE.Mesh(g.build(), RM.glow(color || 0xffd27a)); parent.add(m);
-  m.visible = World.night; World.nightObjs.push(m); m.userData.night = true; return m;
+  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(r || 0.16, 6, 4), RM.c.bulbMat || (RM.c.bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })), pts.length);
+  const mm = new THREE.Matrix4(), c = new THREE.Color(color || 0xffd27a).multiplyScalar(5);
+  pts.forEach((p, i) => { mm.makeTranslation(p[0], p[1], p[2]); m.setMatrixAt(i, mm); m.setColorAt(i, c); });
+  m.userData.base = new THREE.Color(color || 0xffd27a); m.frustumCulled = false; parent.add(m);
+  m.visible = World.night; m.userData.night = true;
+  if (BULBS) BULBS.push(m); else World.nightObjs.push(m);
+  return m;
+}
+const LIGHT_FX = [['fija', 'Fija'], ['parpadeo', 'Parpadeo'], ['persecucion', 'Persecución'], ['arcoiris', 'Arcoíris'], ['respirar', 'Respirar'], ['destellos', 'Destellos']];
+const LIGHT_MODES = [['auto', '🌙 Solo de noche'], ['siempre', '☀️ Siempre'], ['off', '⚫ Apagadas']];
+const LIGHT_COLORS = ['orig', '#ffd27a', '#ffffff', '#ff2d55', '#ff9f0a', '#ffd60a', '#30d158', '#64d2ff', '#0a84ff', '#bf5af2', '#ff4fd8'];
+class LightCtl {
+  constructor(meshes, cfg) {
+    this.meshes = meshes.filter(Boolean);
+    this.cfg = Object.assign({ mode: 'auto', color: 'orig', fx: 'fija', speed: 1 }, cfg || {});
+    for (const m of this.meshes) { if (!m.userData.base) { const c = new THREE.Color(); m.getColorAt(0, c); m.userData.base = c.multiplyScalar(0.2); } m.userData.orig = Float32Array.from(m.instanceColor.array); }
+    this.dirty = true; this.acc = 0;
+  }
+  set(cfg) { Object.assign(this.cfg, cfg); this.dirty = true; }
+  update(dt, t) {
+    const c = this.cfg, on = c.mode === 'siempre' || (c.mode === 'auto' && World.night);
+    for (const m of this.meshes) m.visible = on;
+    if (!on) return;
+    this.acc += dt;
+    if (!this.dirty && (c.fx === 'fija' || this.acc < 1 / 30)) return;
+    this.acc = 0; this.dirty = false;
+    const col = new THREE.Color(), fix = c.color !== 'orig' ? new THREE.Color(c.color) : null, sp = c.speed || 1;
+    for (const m of this.meshes) {
+      const n = m.count, o = m.userData.orig, a = m.instanceColor.array;
+      for (let i = 0; i < n; i++) {
+        let k = 1;
+        if (fix) col.copy(fix).multiplyScalar(5); else col.setRGB(o[i * 3], o[i * 3 + 1], o[i * 3 + 2]);
+        const u = i / Math.max(1, n);
+        switch (c.fx) {
+          case 'parpadeo': k = ((Math.floor(t * 2.5 * sp) + i) % 2) ? 1 : 0.08; break;
+          case 'persecucion': k = Math.sin(TAU * (u * 8 - t * 0.8 * sp)) > 0.2 ? 1 : 0.1; break;
+          case 'arcoiris': col.setHSL((u * 2 + t * 0.15 * sp) % 1, 1, 0.55).multiplyScalar(5); break;
+          case 'respirar': k = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.2 * sp)); break;
+          case 'destellos': k = hash2(i, Math.floor(t * 8 * sp)) > 0.75 ? 1.4 : 0.15; break;
+        }
+        a[i * 3] = col.r * k; a[i * 3 + 1] = col.g * k; a[i * 3 + 2] = col.b * k;
+      }
+      m.instanceColor.needsUpdate = true;
+    }
+  }
 }
 // figura de pasajero (sentado) en un GB con colores
 function figure(gb, x, y, z, ry, seated = true) {
@@ -483,7 +525,8 @@ const RIDE_CATS = [['suaves', 'Suaves'], ['intensas', 'Intensas'], ['infantiles'
 class RideInst {
   constructor(def, key) {
     this.def = def; this.key = key; this.group = new THREE.Group();
-    const b = def.build(this.group); this.anim = b.anim;
+    BULBS = []; const b = def.build(this.group); this.anim = b.anim;
+    this.lights = new LightCtl(BULBS); BULBS = null;
     this.riderMeshes = []; this.group.traverse(o => { if (o.userData.riders) this.riderMeshes.push(o); });
     this.state = 'espera'; this.timer = 0; this.t = 0; this.k = 0;
     this.queue = []; this.onboard = []; this.open = true; this.price = def.price;
@@ -511,5 +554,6 @@ class RideInst {
       if (this.t >= T) { this.state = 'espera'; this.k = 0; this.setRiders(false); const out = this.onboard; this.onboard = []; for (const g of out) g.unboard(this, game); }
     }
     this.anim(dt, this.k, this.t, d.cycle);
+    this.lights.update(dt, World.t);
   }
 }

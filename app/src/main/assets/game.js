@@ -82066,8 +82066,8 @@ varying vec3 vDir;
 void main(){
   vec3 d = normalize(vDir); float y = d.y;
   float sd = max(dot(d, sunDir), 0.0);
-  vec3 zen = mix(vec3(0.06,0.24,0.66), vec3(0.003,0.006,0.02), night);
-  vec3 hor = mix(vec3(0.62,0.76,0.92), vec3(0.025,0.04,0.09), night);
+  vec3 zen = mix(vec3(0.06,0.24,0.66), vec3(0.006,0.012,0.04), night);
+  vec3 hor = mix(vec3(0.62,0.76,0.92), vec3(0.05,0.075,0.15), night);
   vec3 col = mix(hor, zen, pow(clamp(y,0.0,1.0), 0.5));
   float lowS = 1.0 - smoothstep(-0.05, 0.45, sunDir.y);
   col += (1.0-night) * vec3(1.0,0.45,0.18) * pow(sd, 6.0) * 0.55 * (1.0 - smoothstep(0.0, 0.5, y)) * (0.4 + lowS);
@@ -82075,7 +82075,7 @@ void main(){
   if (night > 0.5) {
     vec2 sp = d.xz / (abs(y) + 0.25) * 140.0; float st = hash(floor(sp));
     col += vec3(0.9,0.95,1.0) * step(0.9975, st) * smoothstep(0.0, 0.15, y) * (0.6 + 0.4*sin(time*3.0 + st*80.0)) * 3.0;
-    col += vec3(0.8,0.85,1.0) * pow(sd, 3000.0) * 12.0 + vec3(0.2,0.25,0.4)*pow(sd,40.0)*0.25;
+    col += vec3(0.9,0.93,1.0) * smoothstep(0.99955, 0.9997, sd) * 6.0 + vec3(0.25,0.3,0.45)*pow(sd,30.0)*0.5;
   }
   if (y > 0.0) {
     vec2 uv = d.xz / (y + 0.10) * 0.9 + vec2(time*0.004, time*0.0015);
@@ -82245,10 +82245,10 @@ const World = {
     const s = this.scene, low = smooth((0.35 - el) / 0.35) * (1 - nf);
     this.skyMat.uniforms.night.value = nf;
     const day = new THREE.Color(0xfff1dc).lerp(new THREE.Color(0xff9a50), low * 0.8);
-    this.sun.color.copy(day).lerp(new THREE.Color(0x9fb4ff), nf);
-    this.sun.intensity = lerp(3.0 * (1 - low * 0.4), 0.7, nf);
-    this.hemi.color.set(0xcfe6ff).lerp(new THREE.Color(0x4a5f9a), nf); this.hemi.groundColor.set(0x4d6b35).lerp(new THREE.Color(0x141a22), nf); this.hemi.intensity = lerp(0.55, 1.25, nf);
-    s.fog.color.set(0xa8c2dc).lerp(new THREE.Color(0xd8a080), low * 0.35).lerp(new THREE.Color(0x070b16), nf); s.fog.near = lerp(250, 120, nf); s.fog.far = lerp(2600, 1500, nf);
+    this.sun.color.copy(day).lerp(new THREE.Color(0xc4d3ff), nf);
+    this.sun.intensity = lerp(3.0 * (1 - low * 0.4), 1.7, nf);
+    this.hemi.color.set(0xcfe6ff).lerp(new THREE.Color(0x8fa3d6), nf); this.hemi.groundColor.set(0x4d6b35).lerp(new THREE.Color(0x2b3646), nf); this.hemi.intensity = lerp(0.55, 1.9, nf);
+    s.fog.color.set(0xa8c2dc).lerp(new THREE.Color(0xd8a080), low * 0.35).lerp(new THREE.Color(0x0e1628), nf); s.fog.near = lerp(250, 300, nf); s.fog.far = lerp(2600, 2200, nf);
     if (this.waterMat) { this.waterMat.uniforms.night.value = nf; this.waterMat.uniforms.fogColor.value.copy(s.fog.color); }
     if (force || this._envNf == null || Math.abs(nf - this._envNf) > 0.08 || Math.abs(h - this._envH) > 0.75) {
       this._envNf = nf; this._envH = h;
@@ -82257,9 +82257,9 @@ const World = {
       this.envRT = this.pmrem.fromScene(es, 0.02);
       s.environment = this.envRT.texture;
     }
-    s.environmentIntensity = lerp(1.0, 0.6, nf);
-    if (this.post) { this.post.comp.uniforms.strength.value = lerp(0.3, 1.0, nf); this.post.comp.uniforms.exposure.value = lerp(1.0, 1.45, nf); }
-    this.renderer.toneMappingExposure = lerp(0.85, 1.2, nf);
+    s.environmentIntensity = lerp(1.0, 0.85, nf);
+    if (this.post) { this.post.comp.uniforms.strength.value = lerp(0.3, 0.6, nf); this.post.comp.uniforms.exposure.value = lerp(1.0, 1.75, nf); }
+    this.renderer.toneMappingExposure = lerp(0.85, 1.45, nf);
     this.nightF = nf;
     const n = nf > 0.5;
     if (n !== this.night || force) {
@@ -83256,7 +83256,8 @@ input[type=text]{width:100%;font-size:16px;padding:9px 11px;border-radius:10px;b
 .tcard .tp{font-size:10.5px;color:#9dffd6;margin-top:2px}
 .tcard .sw{width:40px;height:28px;border-radius:7px;border:2px solid rgba(255,255,255,.4);margin:3px 0}
 .tcard .sw.q{background-image:repeating-linear-gradient(90deg,transparent 0 8px,rgba(255,255,255,.7) 8px 10px)!important}
-.toolhint{position:absolute;left:50%;top:54px;transform:translateX(-50%);display:flex;gap:7px;align-items:center;padding:6px 8px 6px 12px;font-size:13px;pointer-events:auto;max-width:94vw}
+.toolhint{position:absolute;left:6px;right:52px;bottom:68px;display:flex;gap:6px;align-items:center;padding:5px 6px 5px 12px;font-size:12.5px;pointer-events:auto}
+.toolhint>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .toolhint .btn{padding:7px 11px;font-size:13px}
 .pinfo{position:absolute;right:48px;top:54px;width:270px;max-height:calc(100vh - 130px);overflow-y:auto;padding:10px 12px;pointer-events:auto}
 .ihd{display:flex;align-items:center;gap:6px;margin-bottom:4px}.ihd h3{flex:1;margin:0;font-size:16px}
@@ -84358,11 +84359,53 @@ function add(parent, geo, mat, x, y, z, shadow = true) {
 }
 function gbMesh(parent, gb, mat, shadow = true) { if (!gb.vc) return null; const m = new THREE.Mesh(gb.build(), mat); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m; }
 // bombillas que se encienden de noche
+let BULBS = null; // si no es null, las bombillas creadas se recogen aquí (iluminación configurable)
 function bulbs(parent, pts, color, r) {
-  const g = new GB(); const sp = new THREE.SphereGeometry(r || 0.16, 6, 4);
-  for (const p of pts) g.geo(sp, new THREE.Matrix4().makeTranslation(p[0], p[1], p[2]));
-  const m = new THREE.Mesh(g.build(), RM.glow(color || 0xffd27a)); parent.add(m);
-  m.visible = World.night; World.nightObjs.push(m); m.userData.night = true; return m;
+  const m = new THREE.InstancedMesh(new THREE.SphereGeometry(r || 0.16, 6, 4), RM.c.bulbMat || (RM.c.bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })), pts.length);
+  const mm = new THREE.Matrix4(), c = new THREE.Color(color || 0xffd27a).multiplyScalar(5);
+  pts.forEach((p, i) => { mm.makeTranslation(p[0], p[1], p[2]); m.setMatrixAt(i, mm); m.setColorAt(i, c); });
+  m.userData.base = new THREE.Color(color || 0xffd27a); m.frustumCulled = false; parent.add(m);
+  m.visible = World.night; m.userData.night = true;
+  if (BULBS) BULBS.push(m); else World.nightObjs.push(m);
+  return m;
+}
+const LIGHT_FX = [['fija', 'Fija'], ['parpadeo', 'Parpadeo'], ['persecucion', 'Persecución'], ['arcoiris', 'Arcoíris'], ['respirar', 'Respirar'], ['destellos', 'Destellos']];
+const LIGHT_MODES = [['auto', '🌙 Solo de noche'], ['siempre', '☀️ Siempre'], ['off', '⚫ Apagadas']];
+const LIGHT_COLORS = ['orig', '#ffd27a', '#ffffff', '#ff2d55', '#ff9f0a', '#ffd60a', '#30d158', '#64d2ff', '#0a84ff', '#bf5af2', '#ff4fd8'];
+class LightCtl {
+  constructor(meshes, cfg) {
+    this.meshes = meshes.filter(Boolean);
+    this.cfg = Object.assign({ mode: 'auto', color: 'orig', fx: 'fija', speed: 1 }, cfg || {});
+    for (const m of this.meshes) { if (!m.userData.base) { const c = new THREE.Color(); m.getColorAt(0, c); m.userData.base = c.multiplyScalar(0.2); } m.userData.orig = Float32Array.from(m.instanceColor.array); }
+    this.dirty = true; this.acc = 0;
+  }
+  set(cfg) { Object.assign(this.cfg, cfg); this.dirty = true; }
+  update(dt, t) {
+    const c = this.cfg, on = c.mode === 'siempre' || (c.mode === 'auto' && World.night);
+    for (const m of this.meshes) m.visible = on;
+    if (!on) return;
+    this.acc += dt;
+    if (!this.dirty && (c.fx === 'fija' || this.acc < 1 / 30)) return;
+    this.acc = 0; this.dirty = false;
+    const col = new THREE.Color(), fix = c.color !== 'orig' ? new THREE.Color(c.color) : null, sp = c.speed || 1;
+    for (const m of this.meshes) {
+      const n = m.count, o = m.userData.orig, a = m.instanceColor.array;
+      for (let i = 0; i < n; i++) {
+        let k = 1;
+        if (fix) col.copy(fix).multiplyScalar(5); else col.setRGB(o[i * 3], o[i * 3 + 1], o[i * 3 + 2]);
+        const u = i / Math.max(1, n);
+        switch (c.fx) {
+          case 'parpadeo': k = ((Math.floor(t * 2.5 * sp) + i) % 2) ? 1 : 0.08; break;
+          case 'persecucion': k = Math.sin(TAU * (u * 8 - t * 0.8 * sp)) > 0.2 ? 1 : 0.1; break;
+          case 'arcoiris': col.setHSL((u * 2 + t * 0.15 * sp) % 1, 1, 0.55).multiplyScalar(5); break;
+          case 'respirar': k = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.2 * sp)); break;
+          case 'destellos': k = hash2(i, Math.floor(t * 8 * sp)) > 0.75 ? 1.4 : 0.15; break;
+        }
+        a[i * 3] = col.r * k; a[i * 3 + 1] = col.g * k; a[i * 3 + 2] = col.b * k;
+      }
+      m.instanceColor.needsUpdate = true;
+    }
+  }
 }
 // figura de pasajero (sentado) en un GB con colores
 function figure(gb, x, y, z, ry, seated = true) {
@@ -84828,7 +84871,8 @@ const RIDE_CATS = [['suaves', 'Suaves'], ['intensas', 'Intensas'], ['infantiles'
 class RideInst {
   constructor(def, key) {
     this.def = def; this.key = key; this.group = new THREE.Group();
-    const b = def.build(this.group); this.anim = b.anim;
+    BULBS = []; const b = def.build(this.group); this.anim = b.anim;
+    this.lights = new LightCtl(BULBS); BULBS = null;
     this.riderMeshes = []; this.group.traverse(o => { if (o.userData.riders) this.riderMeshes.push(o); });
     this.state = 'espera'; this.timer = 0; this.t = 0; this.k = 0;
     this.queue = []; this.onboard = []; this.open = true; this.price = def.price;
@@ -84856,6 +84900,7 @@ class RideInst {
       if (this.t >= T) { this.state = 'espera'; this.k = 0; this.setRiders(false); const out = this.onboard; this.onboard = []; for (const g of out) g.unboard(this, game); }
     }
     this.anim(dt, this.k, this.t, d.cycle);
+    this.lights.update(dt, World.t);
   }
 }
 
@@ -84991,7 +85036,7 @@ class Guest {
   place(i, j) { this.ci = this.ni = i; this.cj = this.nj = j; this.x = Park.cx(i); this.z = Park.cx(j); }
   board(ride) { this.state = 'montando'; this.visible = false; this.target = null; }
   unboard(obj, game) {
-    const d = obj.def, ex = obj.exitTile;
+    const d = obj.def, ex = game.exitTileFor ? game.exitTileFor(obj) : obj.exitTile;
     this.state = 'andar'; this.visible = true; this.place(ex[0], ex[1]); this.pi = -1;
     this.rides++; this.history.unshift(obj.id); if (this.history.length > 4) this.history.pop();
     const E = obj.rating ? obj.rating.E : d.E, I = obj.rating ? obj.rating.I : d.I, N = obj.rating ? obj.rating.N : d.N;
@@ -85011,7 +85056,7 @@ class Guest {
     const G_ = Game, r = Math.random;
     this.target = null;
     if (this.staff) return;
-    const leave = this.happy < 0.2 || this.energy < 0.08 || (this.money < 3 && r() < 0.4) || this.timeIn > 9 * 60 || (G_.hour >= 22.8 || G_.hour < 7) && r() < 0.5;
+    const leave = this.happy < 0.2 || this.energy < 0.08 || (this.money < 3 && r() < 0.4) || this.timeIn > 9 * 60;
     if (leave) { this.target = G_.gateObj; if (this.happy < 0.2) this.think('Me voy, este parque no me gusta', false); else if (this.money < 3) this.think('Me he quedado sin dinero', false); return; }
     let want = null;
     if (this.toilet > 0.72) want = s => s.def.eff.toilet;
@@ -85258,8 +85303,8 @@ const Fireworks = {
     const mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA;
-        void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 420.0 / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard; float k = exp(-r*3.5); gl_FragColor = vec4(vC * k * vA * 4.0, k * vA); }`
+        void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * 300.0 / max(1.0, -mv.z); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `varying vec3 vC; varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d,d)*4.0; if (r > 1.0) discard; float k = exp(-r*6.0); gl_FragColor = vec4(vC * k * vA * 1.6, k * vA); }`
     });
     this.points = new THREE.Points(geo, mat); this.points.frustumCulled = false; this.points.renderOrder = 8;
     parent.add(this.points);
@@ -85342,14 +85387,14 @@ const Fireworks = {
       if (this.kind[i] === 1 && Math.random() < 0.25 && f > 0.25) this.spawn(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], 0, -0.5, 0, new THREE.Color(B[i * 3], B[i * 3 + 1], B[i * 3 + 2]).multiplyScalar(0.6), 0.6, 0.5, 3, 2, 0);
       this.alpha[i] = a;
       const heat = Math.max(0, f - 0.85) * 4;
-      C[i * 3] = B[i * 3] + heat; C[i * 3 + 1] = B[i * 3 + 1] + heat; C[i * 3 + 2] = B[i * 3 + 2] + heat;
+      C[i * 3] = B[i * 3] + heat * 0.5; C[i * 3 + 1] = B[i * 3 + 1] + heat * 0.5; C[i * 3 + 2] = B[i * 3 + 2] + heat * 0.5;
       if (this.life[i] <= 0) { this.alpha[i] = 0; this.free.push(i); }
     }
     const g = this.points.geometry;
     if (alive || this._wasAlive) { g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; g.attributes.alpha.needsUpdate = true; g.attributes.size.needsUpdate = true; }
     this._wasAlive = alive > 0;
     this.flash *= Math.exp(-dt * 5);
-    if (World.post) World.post.comp.uniforms.flash.value = this.flash * 0.15;
+    if (World.post) World.post.comp.uniforms.flash.value = 0;
   }
 };
 
@@ -85384,6 +85429,7 @@ class CoasterInst {
     this.def = { name: design.name, cap: (design.cars || T.cars) * T.rows * T.seats, E: R.E, I: R.I, N: R.N, cost: coasterCost(this.tr) };
     this.price = clamp(Math.round(2 + R.E * 0.9), 2, 15);
     this.queue = []; this.onboard = []; this.open = !this.failed; this.stats = { riders: 0, income: 0 }; this.waitT = 0;
+    this.lights = new LightCtl([this.trackMesh.nightLights]);
     this.newSim();
   }
   newSim() { this.sim = new Sim(this.tr, Object.assign({}, this.design, { instant: true })); this.sim.timer = 1e9; this.waitT = 0; this.train.setPeople(false); }
@@ -85401,6 +85447,7 @@ class CoasterInst {
     if (sim.state === 'fin') { const out = this.onboard; this.onboard = []; for (const g of out) g.unboard(this, game); this.newSim(); }
     this.train.place(sim.s, sim, dt);
     this.trackMesh.update(dt, sim.onChain ? Math.abs(sim.v) : 0);
+    this.lights.update(dt, World.t);
   }
 }
 function coasterCost(tr) { return Math.round((12000 + tr.length * 28 + tr.maxHeight * 160 + tr.inv * 2500) / 100) * 100; }
@@ -85469,8 +85516,8 @@ const Game = {
   },
   restore(o) {
     const ctr = (w, d) => { const W = o.rot % 2 ? d : w, D = o.rot % 2 ? w : d; return [o.i + (W >> 1), o.j + (D >> 1)]; };
-    if (o.kind === 'ride') { const [ci, cj] = ctr(RIDES[o.key].size[0], RIDES[o.key].size[1]); const r = this.placeRide(o.key, ci, cj, o.rot, true); if (r) { r.price = o.price; r.open = o.open !== false; } }
-    else if (o.kind === 'coaster') { const tr = buildTrack(o.design); const [ci, cj] = ctr(3, Math.ceil((tr.stationLen + 6) / TS)); const c = this.placeCoaster(o.design, ci, cj, o.rot, true); if (c) { c.price = o.price; c.open = o.open !== false; } }
+    if (o.kind === 'ride') { const [ci, cj] = ctr(RIDES[o.key].size[0], RIDES[o.key].size[1]); const r = this.placeRide(o.key, ci, cj, o.rot, true); if (r) { r.price = o.price; r.open = o.open !== false; if (o.light) r.lights.set(o.light); } }
+    else if (o.kind === 'coaster') { const tr = buildTrack(o.design); const [ci, cj] = ctr(3, Math.ceil((tr.stationLen + 6) / TS)); const c = this.placeCoaster(o.design, ci, cj, o.rot, true); if (c) { c.price = o.price; c.open = o.open !== false; if (o.light) c.lights.set(o.light); } }
     else if (o.kind === 'shop') { const s = this.placeShop(o.key, o.i, o.j, o.rot, true); if (s) s.price = o.price; }
     else if (o.kind === 'scen') { const sz = SCENERY[o.key].size || [1, 1]; const [ci, cj] = SCENERY[o.key].onPath ? [o.i, o.j] : ctr(sz[0], sz[1]); this.placeScen(o.key, ci, cj, o.rot, true); }
   },
@@ -85478,8 +85525,8 @@ const Game = {
     const enc = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); };
     const objs = [];
     for (const o of this.objs.values()) {
-      if (o.kind === 'ride' && o.coaster) objs.push({ kind: 'coaster', design: o.design, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open });
-      else if (o.kind === 'ride') objs.push({ kind: 'ride', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open });
+      if (o.kind === 'ride' && o.coaster) objs.push({ kind: 'coaster', design: o.design, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open, light: o.lights.cfg });
+      else if (o.kind === 'ride') objs.push({ kind: 'ride', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open, light: o.lights.cfg });
       else if (o.kind === 'shop') objs.push({ kind: 'shop', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price });
       else if (o.kind === 'scen') objs.push({ kind: 'scen', key: o.key, i: o.i, j: o.j, rot: o.rot });
     }
@@ -85542,15 +85589,26 @@ const Game = {
   setEnt(o) {
     for (const [t, type, lbl, col] of [[o.ent, PT_ENT, 'ENTRADA', 0x1e88e5], [o.ex, PT_EXIT, 'SALIDA', 0x43a047]]) {
       const k = Park.idx(t[0], t[1]); Park.path[k] = type; Park.pstyle[k] = 0; Park.owner[k] = o.id;
-      const gm = gateModel(lbl, col); gm.position.set(Park.cx(t[0]), 0, Park.cx(t[1]));
-      const c = xfCenter(o); gm.rotation.y = Math.atan2(Park.cx(t[0]) - c.x, Park.cx(t[1]) - c.z) + Math.PI / 2;
-      gm.rotation.y = Math.round(gm.rotation.y / (Math.PI / 2)) * Math.PI / 2;
+      const gm = gateModel(lbl, col);
+      let d = DIRS4.find(([a, b]) => Park.inb(t[0] + a, t[1] + b) && Park.occ[Park.idx(t[0] + a, t[1] + b)] === o.id + 1);
+      if (!d) { const c = xfCenter(o), dx = c.x - Park.cx(t[0]), dz = c.z - Park.cx(t[1]); d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; }
+      gm.position.set(Park.cx(t[0]) + d[0] * (TS * 0.5 - 0.35), 0, Park.cx(t[1]) + d[1] * (TS * 0.5 - 0.35));
+      gm.rotation.y = Math.atan2(d[0], d[1]);
       Park.objGroup.add(gm); (o.extra || (o.extra = [])).push(gm);
     }
     o.entTile = o.ent; o.exitTile = o.ex;
     Park.dirtyPaths = true; Park.graphDirty = true;
   },
   newId() { return Park.nextId++; },
+  exitOk(o) { const e = o.exitTile; return DIRS4.some(([a, b]) => { const t = Park.pt(e[0] + a, e[1] + b); return (t === PT_PATH || t === PT_GATE) && Park.conn(e[0], e[1], e[0] + a, e[1] + b); }); },
+  exitTileFor(o) {
+    if (this.exitOk(o)) return o.exitTile;
+    if (o.qOut && Park.pt(o.qOut[0], o.qOut[1]) === PT_PATH) return o.qOut;
+    // camino más cercano a la salida
+    let best = null, bd = 1e9; const [ei, ej] = o.exitTile;
+    for (let r = 1; r < 12 && !best; r++) for (let a = -r; a <= r; a++) for (const [i, j] of [[ei + a, ej - r], [ei + a, ej + r], [ei - r, ej + a], [ei + r, ej + a]]) if (Park.pt(i, j) === PT_PATH) { const d = Math.abs(i - ei) + Math.abs(j - ej); if (d < bd) { bd = d; best = [i, j]; } }
+    return best || o.exitTile;
+  },
   pay(cost, what) {
     if (this.unlimited) return true;
     if (this.money < cost) { UI.toast('💸 No tienes dinero suficiente (' + fmtMoney(cost) + ')', 2200); return false; }
@@ -85725,12 +85783,12 @@ const Game = {
     if (Math.floor(prevH) !== Math.floor(h)) this.hourly(Math.floor(h));
     // llegada de visitantes
     if (sp > 0) {
-      const open = h >= 8 && h < 21.5;
+      const open = true, nightF = (h >= 0.5 && h < 7) ? 0.35 : 1;
       const nG = Guests.list.length;
       if (open && nG < Guests.MAX) {
         const attract = 0.25 + Math.min(14, this.rides.length) * 0.16 + Math.min(8, this.shops.length) * 0.04 + this.rating / 1400;
         const feeF = clamp(1.35 - this.fee / 45, 0.15, 1.35);
-        const rate = attract * feeF * (nG < 30 ? 1.5 : 0.45);
+        const rate = attract * feeF * nightF * (nG < 30 ? 1.5 : 0.45);
         if (Math.random() < rate * dtMin * 0.5) { const g = Guests.add(); if (g) { const f = Math.min(this.fee, g.money); g.money -= f; this.earn(f, 'entradas'); this.guestsTotal = (this.guestsTotal || 0) + 1; } }
       }
       // personal de limpieza
@@ -85891,6 +85949,7 @@ const Game = {
   setTool(t) {
     this.clearGhost();
     this.tool = t; this.select(null);
+    if (t && t.kind !== 'demoler') this.tray.classList.add('hide');
     if (t && (t.kind === 'ride' || t.kind === 'coaster' || t.kind === 'shop' || t.kind === 'scen')) {
       t.rot = t.rot || 0;
       const c = this.pick(window.innerWidth / 2, window.innerHeight * 0.45);
@@ -86007,9 +86066,19 @@ const Game = {
       const st = el('div', 'grid g3', '', p);
       el('div', '', `En cola<b>${o.queue.length}</b>`, st); el('div', '', `Montados<b>${o.stats.riders}</b>`, st); el('div', '', `Ingresos<b>${Math.round(o.stats.income).toLocaleString('es-ES')} €</b>`, st);
       if (o.coaster) { const ts = o.testStats; el('div', 'hint', `${fmt(o.tr.length)} m · ${fmt(o.tr.maxHeight)} m de altura · ${fmt(ts.maxV * 3.6)} km/h · ${o.tr.inv} inversiones`, p); if (o.failed) el('div', 'wn', '⚠ El tren no completa el recorrido: está cerrada.', p); }
-      if (!o.queuePoly || o.queuePoly.length <= 2) el('div', 'wn', '⚠ Conecta la entrada (cartel azul) con una cola o un camino.', p);
+      if (!o.queuePoly || o.queuePoly.length <= 2) { const e = o.entTile, ok = DIRS4.some(([a, b]) => Park.pt(e[0] + a, e[1] + b) === PT_PATH); if (!ok) el('div', 'wn', '⚠ Conecta la ENTRADA (cartel azul) con una fila o un camino.', p); }
+      if (!this.exitOk(o)) el('div', 'wn', '⚠ Conecta la SALIDA (cartel verde) directamente a un camino normal (no a una fila).', p);
       UI.param(p, { k: 'p', kind: 'num', label: 'Precio del billete', min: 0, max: 20, step: 1, unit: '€' }, o.price, v => { o.price = v; });
       UI.param(p, { k: 'o', kind: 'tog', label: 'Abierta al público' }, o.open, v => { o.open = v; if (!v) { for (const g of o.queue) { g.state = 'andar'; g.target = null; g.visible = true; const t = o.qOut || o.exitTile; g.place(t[0], t[1]); } o.queue = []; } });
+      const L = o.lights.cfg;
+      el('div', 'sec', '💡 Iluminación', p);
+      UI.param(p, { k: 'lm', kind: 'opt', label: 'Encendido', opts: LIGHT_MODES }, L.mode, v => o.lights.set({ mode: v }));
+      UI.param(p, { k: 'lf', kind: 'opt', label: 'Efecto', opts: LIGHT_FX }, L.fx, v => o.lights.set({ fx: v }));
+      el('div', 'hint', 'Color de las luces', p);
+      const sw = el('div', 'swatches', '', p);
+      for (const c of LIGHT_COLORS) { const d = el('div', 'swc' + (L.color === c ? ' sel' : ''), c === 'orig' ? '<span style="font-size:10px;line-height:26px;display:block;text-align:center">ORIG</span>' : '', sw); d.style.background = c === 'orig' ? 'conic-gradient(#ff2d55,#ffd60a,#30d158,#0a84ff,#bf5af2,#ff2d55)' : c; d.addEventListener('click', () => { o.lights.set({ color: c }); sw.querySelectorAll('.swc').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); }); }
+      UI.param(p, { k: 'ls', kind: 'num', label: 'Velocidad del efecto', min: 0.25, max: 4, step: 0.25, unit: 'x' }, L.speed || 1, v => o.lights.set({ speed: v }));
+      UI.btn(p, '💡 Aplicar a todas las atracciones', '', () => { for (const r of this.rides) if (r !== o) r.lights.set(Object.assign({}, o.lights.cfg)); UI.toast('Iluminación copiada a todas las atracciones'); });
       const r = el('div', 'brow', '', p);
       if (o.coaster) UI.btn(r, '🎢 Montar', 'go', () => { const co = o; this.info.classList.add('hide'); this.ridePov(co); });
       UI.btn(r, '🎥 Ver', '', () => { this.cam.mode = 'follow'; this.cam.follow = o; this.cam.goalDist = o.coaster ? 70 : 40; });
@@ -86083,13 +86152,14 @@ const Game = {
     else if (t.kind === 'floor') txt = '🟫 Arrastra para pintar <b>' + FLOORS[t.style].name + '</b>';
     else if (t.kind === 'demoler') txt = '🗑 Toca lo que quieras quitar (arrastra para borrar caminos)';
     else if (t.kind === 'scen' && SCENERY[t.key].onPath) txt = 'Toca un <b>camino</b> para poner: ' + SCENERY[t.key].name;
-    else { const nm = t.kind === 'ride' ? RIDES[t.key].name : t.kind === 'shop' ? SHOPS[t.key].name : t.kind === 'coaster' ? t.design.name : SCENERY[t.key].name; txt = 'Toca el suelo para mover <b>' + escapeHtml(nm) + '</b>' + (t.valid === false ? ' · <span style="color:#ff7070">aquí no cabe</span>' : ''); }
+    else { const nm = t.kind === 'ride' ? RIDES[t.key].name : t.kind === 'shop' ? SHOPS[t.key].name : t.kind === 'coaster' ? t.design.name : SCENERY[t.key].name; txt = '<b>' + escapeHtml(nm) + '</b>' + (t.valid === false ? ' · <span style="color:#ff7070">aquí no cabe</span>' : ' · toca el suelo para moverla'); }
     el('span', '', txt, h);
     if (t.o && (t.kind === 'ride' || t.kind === 'coaster' || t.kind === 'shop' || (t.kind === 'scen' && !SCENERY[t.key].onPath))) {
       UI.btn(h, '⟳ Girar', '', () => this.rotateTool());
       if ((t.kind === 'coaster' || t.kind === 'ride') && t.valid === false) UI.btn(h, '📍 Buscar sitio', 'warn', () => { if (!this.findSpot()) UI.toast('No hay sitio libre: quita caminos o atracciones', 2500); else { const c = xfCenter(t.o); this.cam.target.set(c.x, 0, c.z); } });
       UI.btn(h, '✓ Construir', 'go', () => this.confirmPlace());
     }
+    if (t.kind !== 'demoler') UI.btn(h, '☰ Cambiar', '', () => { const k = this.cat; this.cat = null; this.setTool(null); this.openCat(k); });
     UI.btn(h, '✕', 'ic sm', () => this.setTool(null));
   },
   openCat(k) {

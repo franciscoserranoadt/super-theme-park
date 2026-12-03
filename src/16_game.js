@@ -29,6 +29,7 @@ class CoasterInst {
     this.def = { name: design.name, cap: (design.cars || T.cars) * T.rows * T.seats, E: R.E, I: R.I, N: R.N, cost: coasterCost(this.tr) };
     this.price = clamp(Math.round(2 + R.E * 0.9), 2, 15);
     this.queue = []; this.onboard = []; this.open = !this.failed; this.stats = { riders: 0, income: 0 }; this.waitT = 0;
+    this.lights = new LightCtl([this.trackMesh.nightLights]);
     this.newSim();
   }
   newSim() { this.sim = new Sim(this.tr, Object.assign({}, this.design, { instant: true })); this.sim.timer = 1e9; this.waitT = 0; this.train.setPeople(false); }
@@ -46,6 +47,7 @@ class CoasterInst {
     if (sim.state === 'fin') { const out = this.onboard; this.onboard = []; for (const g of out) g.unboard(this, game); this.newSim(); }
     this.train.place(sim.s, sim, dt);
     this.trackMesh.update(dt, sim.onChain ? Math.abs(sim.v) : 0);
+    this.lights.update(dt, World.t);
   }
 }
 function coasterCost(tr) { return Math.round((12000 + tr.length * 28 + tr.maxHeight * 160 + tr.inv * 2500) / 100) * 100; }
@@ -114,8 +116,8 @@ const Game = {
   },
   restore(o) {
     const ctr = (w, d) => { const W = o.rot % 2 ? d : w, D = o.rot % 2 ? w : d; return [o.i + (W >> 1), o.j + (D >> 1)]; };
-    if (o.kind === 'ride') { const [ci, cj] = ctr(RIDES[o.key].size[0], RIDES[o.key].size[1]); const r = this.placeRide(o.key, ci, cj, o.rot, true); if (r) { r.price = o.price; r.open = o.open !== false; } }
-    else if (o.kind === 'coaster') { const tr = buildTrack(o.design); const [ci, cj] = ctr(3, Math.ceil((tr.stationLen + 6) / TS)); const c = this.placeCoaster(o.design, ci, cj, o.rot, true); if (c) { c.price = o.price; c.open = o.open !== false; } }
+    if (o.kind === 'ride') { const [ci, cj] = ctr(RIDES[o.key].size[0], RIDES[o.key].size[1]); const r = this.placeRide(o.key, ci, cj, o.rot, true); if (r) { r.price = o.price; r.open = o.open !== false; if (o.light) r.lights.set(o.light); } }
+    else if (o.kind === 'coaster') { const tr = buildTrack(o.design); const [ci, cj] = ctr(3, Math.ceil((tr.stationLen + 6) / TS)); const c = this.placeCoaster(o.design, ci, cj, o.rot, true); if (c) { c.price = o.price; c.open = o.open !== false; if (o.light) c.lights.set(o.light); } }
     else if (o.kind === 'shop') { const s = this.placeShop(o.key, o.i, o.j, o.rot, true); if (s) s.price = o.price; }
     else if (o.kind === 'scen') { const sz = SCENERY[o.key].size || [1, 1]; const [ci, cj] = SCENERY[o.key].onPath ? [o.i, o.j] : ctr(sz[0], sz[1]); this.placeScen(o.key, ci, cj, o.rot, true); }
   },
@@ -123,8 +125,8 @@ const Game = {
     const enc = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return btoa(s); };
     const objs = [];
     for (const o of this.objs.values()) {
-      if (o.kind === 'ride' && o.coaster) objs.push({ kind: 'coaster', design: o.design, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open });
-      else if (o.kind === 'ride') objs.push({ kind: 'ride', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open });
+      if (o.kind === 'ride' && o.coaster) objs.push({ kind: 'coaster', design: o.design, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open, light: o.lights.cfg });
+      else if (o.kind === 'ride') objs.push({ kind: 'ride', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price, open: o.open, light: o.lights.cfg });
       else if (o.kind === 'shop') objs.push({ kind: 'shop', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price });
       else if (o.kind === 'scen') objs.push({ kind: 'scen', key: o.key, i: o.i, j: o.j, rot: o.rot });
     }
@@ -187,15 +189,26 @@ const Game = {
   setEnt(o) {
     for (const [t, type, lbl, col] of [[o.ent, PT_ENT, 'ENTRADA', 0x1e88e5], [o.ex, PT_EXIT, 'SALIDA', 0x43a047]]) {
       const k = Park.idx(t[0], t[1]); Park.path[k] = type; Park.pstyle[k] = 0; Park.owner[k] = o.id;
-      const gm = gateModel(lbl, col); gm.position.set(Park.cx(t[0]), 0, Park.cx(t[1]));
-      const c = xfCenter(o); gm.rotation.y = Math.atan2(Park.cx(t[0]) - c.x, Park.cx(t[1]) - c.z) + Math.PI / 2;
-      gm.rotation.y = Math.round(gm.rotation.y / (Math.PI / 2)) * Math.PI / 2;
+      const gm = gateModel(lbl, col);
+      let d = DIRS4.find(([a, b]) => Park.inb(t[0] + a, t[1] + b) && Park.occ[Park.idx(t[0] + a, t[1] + b)] === o.id + 1);
+      if (!d) { const c = xfCenter(o), dx = c.x - Park.cx(t[0]), dz = c.z - Park.cx(t[1]); d = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; }
+      gm.position.set(Park.cx(t[0]) + d[0] * (TS * 0.5 - 0.35), 0, Park.cx(t[1]) + d[1] * (TS * 0.5 - 0.35));
+      gm.rotation.y = Math.atan2(d[0], d[1]);
       Park.objGroup.add(gm); (o.extra || (o.extra = [])).push(gm);
     }
     o.entTile = o.ent; o.exitTile = o.ex;
     Park.dirtyPaths = true; Park.graphDirty = true;
   },
   newId() { return Park.nextId++; },
+  exitOk(o) { const e = o.exitTile; return DIRS4.some(([a, b]) => { const t = Park.pt(e[0] + a, e[1] + b); return (t === PT_PATH || t === PT_GATE) && Park.conn(e[0], e[1], e[0] + a, e[1] + b); }); },
+  exitTileFor(o) {
+    if (this.exitOk(o)) return o.exitTile;
+    if (o.qOut && Park.pt(o.qOut[0], o.qOut[1]) === PT_PATH) return o.qOut;
+    // camino más cercano a la salida
+    let best = null, bd = 1e9; const [ei, ej] = o.exitTile;
+    for (let r = 1; r < 12 && !best; r++) for (let a = -r; a <= r; a++) for (const [i, j] of [[ei + a, ej - r], [ei + a, ej + r], [ei - r, ej + a], [ei + r, ej + a]]) if (Park.pt(i, j) === PT_PATH) { const d = Math.abs(i - ei) + Math.abs(j - ej); if (d < bd) { bd = d; best = [i, j]; } }
+    return best || o.exitTile;
+  },
   pay(cost, what) {
     if (this.unlimited) return true;
     if (this.money < cost) { UI.toast('💸 No tienes dinero suficiente (' + fmtMoney(cost) + ')', 2200); return false; }
@@ -370,12 +383,12 @@ const Game = {
     if (Math.floor(prevH) !== Math.floor(h)) this.hourly(Math.floor(h));
     // llegada de visitantes
     if (sp > 0) {
-      const open = h >= 8 && h < 21.5;
+      const open = true, nightF = (h >= 0.5 && h < 7) ? 0.35 : 1;
       const nG = Guests.list.length;
       if (open && nG < Guests.MAX) {
         const attract = 0.25 + Math.min(14, this.rides.length) * 0.16 + Math.min(8, this.shops.length) * 0.04 + this.rating / 1400;
         const feeF = clamp(1.35 - this.fee / 45, 0.15, 1.35);
-        const rate = attract * feeF * (nG < 30 ? 1.5 : 0.45);
+        const rate = attract * feeF * nightF * (nG < 30 ? 1.5 : 0.45);
         if (Math.random() < rate * dtMin * 0.5) { const g = Guests.add(); if (g) { const f = Math.min(this.fee, g.money); g.money -= f; this.earn(f, 'entradas'); this.guestsTotal = (this.guestsTotal || 0) + 1; } }
       }
       // personal de limpieza
@@ -536,6 +549,7 @@ const Game = {
   setTool(t) {
     this.clearGhost();
     this.tool = t; this.select(null);
+    if (t && t.kind !== 'demoler') this.tray.classList.add('hide');
     if (t && (t.kind === 'ride' || t.kind === 'coaster' || t.kind === 'shop' || t.kind === 'scen')) {
       t.rot = t.rot || 0;
       const c = this.pick(window.innerWidth / 2, window.innerHeight * 0.45);
@@ -652,9 +666,19 @@ const Game = {
       const st = el('div', 'grid g3', '', p);
       el('div', '', `En cola<b>${o.queue.length}</b>`, st); el('div', '', `Montados<b>${o.stats.riders}</b>`, st); el('div', '', `Ingresos<b>${Math.round(o.stats.income).toLocaleString('es-ES')} €</b>`, st);
       if (o.coaster) { const ts = o.testStats; el('div', 'hint', `${fmt(o.tr.length)} m · ${fmt(o.tr.maxHeight)} m de altura · ${fmt(ts.maxV * 3.6)} km/h · ${o.tr.inv} inversiones`, p); if (o.failed) el('div', 'wn', '⚠ El tren no completa el recorrido: está cerrada.', p); }
-      if (!o.queuePoly || o.queuePoly.length <= 2) el('div', 'wn', '⚠ Conecta la entrada (cartel azul) con una cola o un camino.', p);
+      if (!o.queuePoly || o.queuePoly.length <= 2) { const e = o.entTile, ok = DIRS4.some(([a, b]) => Park.pt(e[0] + a, e[1] + b) === PT_PATH); if (!ok) el('div', 'wn', '⚠ Conecta la ENTRADA (cartel azul) con una fila o un camino.', p); }
+      if (!this.exitOk(o)) el('div', 'wn', '⚠ Conecta la SALIDA (cartel verde) directamente a un camino normal (no a una fila).', p);
       UI.param(p, { k: 'p', kind: 'num', label: 'Precio del billete', min: 0, max: 20, step: 1, unit: '€' }, o.price, v => { o.price = v; });
       UI.param(p, { k: 'o', kind: 'tog', label: 'Abierta al público' }, o.open, v => { o.open = v; if (!v) { for (const g of o.queue) { g.state = 'andar'; g.target = null; g.visible = true; const t = o.qOut || o.exitTile; g.place(t[0], t[1]); } o.queue = []; } });
+      const L = o.lights.cfg;
+      el('div', 'sec', '💡 Iluminación', p);
+      UI.param(p, { k: 'lm', kind: 'opt', label: 'Encendido', opts: LIGHT_MODES }, L.mode, v => o.lights.set({ mode: v }));
+      UI.param(p, { k: 'lf', kind: 'opt', label: 'Efecto', opts: LIGHT_FX }, L.fx, v => o.lights.set({ fx: v }));
+      el('div', 'hint', 'Color de las luces', p);
+      const sw = el('div', 'swatches', '', p);
+      for (const c of LIGHT_COLORS) { const d = el('div', 'swc' + (L.color === c ? ' sel' : ''), c === 'orig' ? '<span style="font-size:10px;line-height:26px;display:block;text-align:center">ORIG</span>' : '', sw); d.style.background = c === 'orig' ? 'conic-gradient(#ff2d55,#ffd60a,#30d158,#0a84ff,#bf5af2,#ff2d55)' : c; d.addEventListener('click', () => { o.lights.set({ color: c }); sw.querySelectorAll('.swc').forEach(x => x.classList.remove('sel')); d.classList.add('sel'); }); }
+      UI.param(p, { k: 'ls', kind: 'num', label: 'Velocidad del efecto', min: 0.25, max: 4, step: 0.25, unit: 'x' }, L.speed || 1, v => o.lights.set({ speed: v }));
+      UI.btn(p, '💡 Aplicar a todas las atracciones', '', () => { for (const r of this.rides) if (r !== o) r.lights.set(Object.assign({}, o.lights.cfg)); UI.toast('Iluminación copiada a todas las atracciones'); });
       const r = el('div', 'brow', '', p);
       if (o.coaster) UI.btn(r, '🎢 Montar', 'go', () => { const co = o; this.info.classList.add('hide'); this.ridePov(co); });
       UI.btn(r, '🎥 Ver', '', () => { this.cam.mode = 'follow'; this.cam.follow = o; this.cam.goalDist = o.coaster ? 70 : 40; });
@@ -728,13 +752,14 @@ const Game = {
     else if (t.kind === 'floor') txt = '🟫 Arrastra para pintar <b>' + FLOORS[t.style].name + '</b>';
     else if (t.kind === 'demoler') txt = '🗑 Toca lo que quieras quitar (arrastra para borrar caminos)';
     else if (t.kind === 'scen' && SCENERY[t.key].onPath) txt = 'Toca un <b>camino</b> para poner: ' + SCENERY[t.key].name;
-    else { const nm = t.kind === 'ride' ? RIDES[t.key].name : t.kind === 'shop' ? SHOPS[t.key].name : t.kind === 'coaster' ? t.design.name : SCENERY[t.key].name; txt = 'Toca el suelo para mover <b>' + escapeHtml(nm) + '</b>' + (t.valid === false ? ' · <span style="color:#ff7070">aquí no cabe</span>' : ''); }
+    else { const nm = t.kind === 'ride' ? RIDES[t.key].name : t.kind === 'shop' ? SHOPS[t.key].name : t.kind === 'coaster' ? t.design.name : SCENERY[t.key].name; txt = '<b>' + escapeHtml(nm) + '</b>' + (t.valid === false ? ' · <span style="color:#ff7070">aquí no cabe</span>' : ' · toca el suelo para moverla'); }
     el('span', '', txt, h);
     if (t.o && (t.kind === 'ride' || t.kind === 'coaster' || t.kind === 'shop' || (t.kind === 'scen' && !SCENERY[t.key].onPath))) {
       UI.btn(h, '⟳ Girar', '', () => this.rotateTool());
       if ((t.kind === 'coaster' || t.kind === 'ride') && t.valid === false) UI.btn(h, '📍 Buscar sitio', 'warn', () => { if (!this.findSpot()) UI.toast('No hay sitio libre: quita caminos o atracciones', 2500); else { const c = xfCenter(t.o); this.cam.target.set(c.x, 0, c.z); } });
       UI.btn(h, '✓ Construir', 'go', () => this.confirmPlace());
     }
+    if (t.kind !== 'demoler') UI.btn(h, '☰ Cambiar', '', () => { const k = this.cat; this.cat = null; this.setTool(null); this.openCat(k); });
     UI.btn(h, '✕', 'ic sm', () => this.setTool(null));
   },
   openCat(k) {
