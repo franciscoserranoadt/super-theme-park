@@ -43,7 +43,7 @@ const Park = {
     const n = this.N * this.N;
     this.path = new Uint8Array(n); this.pstyle = new Uint8Array(n); this.floor = new Uint8Array(n);
     this.occ = new Int32Array(n); this.furn = new Int32Array(n); this.owner = new Int32Array(n);
-    this.litter = new Uint8Array(n); this.vomit = new Uint8Array(n);
+    this.litter = new Uint8Array(n); this.vomit = new Uint8Array(n); this.qlink = new Uint8Array(n);
     this.objects = new Map(); this.nextId = 1;
     if (this.group) { World.scene.remove(this.group); this.group.traverse(o => o.geometry && o.geometry.dispose()); }
     this.group = new THREE.Group(); World.scene.add(this.group);
@@ -71,9 +71,21 @@ const Park = {
   },
   // ¿cuántos vecinos de cola/entrada tiene una casilla de cola?
   queueLinks(i, j) {
-    let c = 0;
-    for (const [a, b] of DIRS4) { const t = this.pt(i + a, j + b); if (t === PT_QUEUE || t === PT_ENT) c++; }
+    let c = 0; const q = this.qlink[this.idx(i, j)];
+    DIRS4.forEach(([a, b], d) => { const t = this.pt(i + a, j + b); if (t === PT_ENT || (t === PT_QUEUE && (q >> d & 1))) c++; });
     return c;
+  },
+  dirOf(i, j, i2, j2) { return DIRS4.findIndex(([a, b]) => a === i2 - i && b === j2 - j); },
+  // une dos casillas de cola contiguas (las colas solo se conectan por donde se han dibujado)
+  linkQueue(i, j, i2, j2) {
+    if (this.pt(i, j) !== PT_QUEUE || this.pt(i2, j2) !== PT_QUEUE) return;
+    const d = this.dirOf(i, j, i2, j2); if (d < 0) return;
+    this.qlink[this.idx(i, j)] |= 1 << d; this.qlink[this.idx(i2, j2)] |= 1 << ((d + 2) % 4);
+    this.dirtyPaths = true; this.graphDirty = true;
+  },
+  unlinkTile(i, j) {
+    this.qlink[this.idx(i, j)] = 0;
+    DIRS4.forEach(([a, b], d) => { if (this.inb(i + a, j + b)) this.qlink[this.idx(i + a, j + b)] &= ~(1 << ((d + 2) % 4)); });
   },
   // ¿se puede pasar de (i,j) a (i2,j2)?
   conn(i, j, i2, j2) {
@@ -81,7 +93,7 @@ const Park = {
     if (!a || !b) return false;
     const walk = t => t === PT_PATH || t === PT_EXIT || t === PT_GATE;
     if (walk(a) && walk(b)) return true;
-    if (a === PT_QUEUE && b === PT_QUEUE) return true;
+    if (a === PT_QUEUE && b === PT_QUEUE) { const d = this.dirOf(i, j, i2, j2); return d >= 0 && (this.qlink[this.idx(i, j)] >> d & 1) === 1; }
     if ((a === PT_QUEUE && b === PT_ENT) || (a === PT_ENT && b === PT_QUEUE)) return true;
     if ((a === PT_PATH && b === PT_ENT) || (a === PT_ENT && b === PT_PATH)) return true;
     if (a === PT_QUEUE && b === PT_PATH) return this.queueLinks(i, j) <= 1;
@@ -90,6 +102,7 @@ const Park = {
   },
   setPath(i, j, type, style) {
     const k = this.idx(i, j);
+    if (type !== PT_QUEUE || this.path[k] !== PT_QUEUE) this.unlinkTile(i, j);
     this.path[k] = type; this.pstyle[k] = style || 0;
     this.dirtyPaths = true; this.graphDirty = true;
   },

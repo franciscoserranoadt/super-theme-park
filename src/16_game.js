@@ -88,6 +88,8 @@ const Game = {
       const dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
       Park.path.set(dec(data.tiles.path)); Park.pstyle.set(dec(data.tiles.pstyle)); Park.floor.set(dec(data.tiles.floor));
       Park.path.forEach((v, k) => { if (v === PT_ENT || v === PT_EXIT) Park.path[k] = 0; });
+      if (data.tiles.qlink) Park.qlink.set(dec(data.tiles.qlink));
+      else for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { Park.linkQueue(i, j, i + 1, j); Park.linkQueue(i, j, i, j + 1); }
       for (const o of data.objs || []) { try { this.restore(o); } catch (e) { console.error(e); } }
     } else {
       for (let j = N - 1; j >= N - 14; j--) { Park.setPath(gi - 1, j, PT_PATH, 0); Park.setPath(gi, j, PT_PATH, 0); }
@@ -126,7 +128,7 @@ const Game = {
       else if (o.kind === 'shop') objs.push({ kind: 'shop', key: o.key, i: o.i, j: o.j, rot: o.rot, price: o.price });
       else if (o.kind === 'scen') objs.push({ kind: 'scen', key: o.key, i: o.i, j: o.j, rot: o.rot });
     }
-    return { v: 1, name: this.name, money: this.money, unlimited: this.unlimited, clock: this.clock, fee: this.fee, staff: this.staffN, rating: this.rating, fw: this.fw, guests: Guests.list.filter(g => !g.staff).length, tiles: { path: enc(Park.path), pstyle: enc(Park.pstyle), floor: enc(Park.floor) }, objs };
+    return { v: 1, name: this.name, money: this.money, unlimited: this.unlimited, clock: this.clock, fee: this.fee, staff: this.staffN, rating: this.rating, fw: this.fw, guests: Guests.list.filter(g => !g.staff).length, tiles: { path: enc(Park.path), pstyle: enc(Park.pstyle), floor: enc(Park.floor), qlink: enc(Park.qlink) }, objs };
   },
   save(quiet) { try { Store.set('park', this.serialize()); if (!quiet) UI.toast('💾 Parque guardado'); } catch (e) { UI.toast('No se pudo guardar'); } },
   stop() { if (!this.active) return; this.save(true); this.active = false; Park.group.visible = false; },
@@ -302,7 +304,7 @@ const Game = {
     if (o.extra) for (const e of o.extra) Park.objGroup.remove(e);
     if (o.trackMesh) o.trackMesh.dispose(true);
     for (let k = 0; k < Park.occ.length; k++) { if (Park.occ[k] === o.id + 1) Park.occ[k] = 0; if (Park.furn[k] === o.id + 1) Park.furn[k] = 0; if ((Park.path[k] === PT_ENT || Park.path[k] === PT_EXIT) && Park.owner[k] === o.id) Park.path[k] = 0; }
-    if (o.kind === 'ride') { for (const g of o.queue.concat(o.onboard)) { g.state = 'andar'; g.visible = true; g.target = null; g.place(o.exitTile[0], o.exitTile[1]); } this.rides.splice(this.rides.indexOf(o), 1); }
+    if (o.kind === 'ride') { for (const g of o.queue) { g.state = 'andar'; g.target = null; const t = o.qOut || o.exitTile; g.place(t[0], t[1]); } for (const g of o.onboard) { g.state = 'andar'; g.visible = true; g.target = null; g.place(o.exitTile[0], o.exitTile[1]); } this.rides.splice(this.rides.indexOf(o), 1); }
     if (o.kind === 'shop') this.shops.splice(this.shops.indexOf(o), 1);
     if (o.kind === 'scen') { this.scen.splice(this.scen.indexOf(o), 1); if (o.def.bin) this.binsDirty = true; }
     this.objs.delete(o.id);
@@ -340,9 +342,12 @@ const Game = {
       o.queuePoly = chain.map(([i, j]) => ({ x: Park.cx(i), z: Park.cx(j) }));
       if (o.queuePoly.length === 1) { const c = xfCenter(o), p = o.queuePoly[0]; o.queuePoly.push({ x: p.x + (p.x - c.x) * 0.01, z: p.z + (p.z - c.z) * 0.01 }); }
       o.qCap = Math.max(6, Math.floor(td * TS / 0.85) + 4);
+      o.qOut = o.exitTile;
+      for (const [a, b] of DIRS4) { const i2 = tail[0] + a, j2 = tail[1] + b; if (Park.pt(i2, j2) === PT_PATH && Park.conn(tail[0], tail[1], i2, j2)) { o.qOut = [i2, j2]; break; } }
       // el principio de la polilínea mira hacia la atracción
       const c = xfCenter(o), e = o.queuePoly[0];
       o.queuePoly.unshift({ x: e.x + Math.sign(c.x - e.x) * 1.2 * (Math.abs(c.x - e.x) > Math.abs(c.z - e.z) ? 1 : 0), z: e.z + Math.sign(c.z - e.z) * 1.2 * (Math.abs(c.z - e.z) >= Math.abs(c.x - e.x) ? 1 : 0) });
+      let L = 0; for (let q = 1; q < o.queuePoly.length; q++) L += Math.hypot(o.queuePoly[q].x - o.queuePoly[q - 1].x, o.queuePoly[q].z - o.queuePoly[q - 1].z); o.queueLen = L;
     }
     Fields.invalidate();
     // visitantes que se quedan fuera de los caminos
@@ -471,10 +476,13 @@ const Game = {
     const t = this.tool; if (!Park.inb(i, j)) return;
     const k = Park.idx(i, j);
     if (t.last && t.last[0] === i && t.last[1] === j) return;
+    const prev = t.last;
     // pintar en línea recta entre casillas (al arrastrar rápido)
     if (t.last && (Math.abs(t.last[0] - i) + Math.abs(t.last[1] - j)) > 1 && t.kind !== 'demoler') {
       const [a, b] = t.last; const n = Math.max(Math.abs(i - a), Math.abs(j - b));
-      for (let q = 1; q < n; q++) { const ii = Math.round(a + (i - a) * q / n), jj = Math.round(b + (j - b) * q / n); t.last = null; this.paint([ii, jj]); }
+      let li = a, lj = b;
+      for (let q = 1; q <= n * 2; q++) { const ii = Math.round(a + (i - a) * q / (n * 2)), jj = Math.round(b + (j - b) * q / (n * 2)); if (ii === li && jj === lj) continue; if (ii !== li && jj !== lj) this.paint([ii, lj]); if (ii === i && jj === j) break; this.paint([ii, jj]); li = ii; lj = jj; }
+      if (t.last && t.last[0] === i && t.last[1] === j) return;
     }
     t.last = [i, j];
     if (t.kind === 'demoler') { this.demolish(i, j); return; }
@@ -488,9 +496,15 @@ const Game = {
     }
     if (!Park.free(i, j, true) || Park.path[k] === PT_ENT || Park.path[k] === PT_EXIT || Park.path[k] === PT_GATE) return;
     const type = t.kind === 'queue' ? PT_QUEUE : PT_PATH;
-    if (Park.path[k] === type && Park.pstyle[k] === t.style) return;
+    const link = () => {
+      if (type !== PT_QUEUE) return;
+      if (prev && Math.abs(prev[0] - i) + Math.abs(prev[1] - j) === 1) { Park.linkQueue(prev[0], prev[1], i, j); return; }
+      // primer toque: se une a una cola vecina que esté abierta por un extremo
+      for (const [a, b] of DIRS4) { const i2 = i + a, j2 = j + b; if (Park.pt(i2, j2) === PT_QUEUE && Park.queueLinks(i2, j2) <= 1 && Park.queueLinks(i, j) === 0) { Park.linkQueue(i, j, i2, j2); break; } }
+    };
+    if (Park.path[k] === type && Park.pstyle[k] === t.style) { link(); return; }
     if (!this.pay(t.kind === 'queue' ? 14 : PATH_STYLES[t.style].cost, 'construcción')) return;
-    Park.setPath(i, j, type, t.style); Sound.click(600, 0.03, 0.04);
+    Park.setPath(i, j, type, t.style); link(); Sound.click(600, 0.03, 0.04);
   },
   tap(x, y) {
     const t = this.tool;
@@ -640,7 +654,7 @@ const Game = {
       if (o.coaster) { const ts = o.testStats; el('div', 'hint', `${fmt(o.tr.length)} m · ${fmt(o.tr.maxHeight)} m de altura · ${fmt(ts.maxV * 3.6)} km/h · ${o.tr.inv} inversiones`, p); if (o.failed) el('div', 'wn', '⚠ El tren no completa el recorrido: está cerrada.', p); }
       if (!o.queuePoly || o.queuePoly.length <= 2) el('div', 'wn', '⚠ Conecta la entrada (cartel azul) con una cola o un camino.', p);
       UI.param(p, { k: 'p', kind: 'num', label: 'Precio del billete', min: 0, max: 20, step: 1, unit: '€' }, o.price, v => { o.price = v; });
-      UI.param(p, { k: 'o', kind: 'tog', label: 'Abierta al público' }, o.open, v => { o.open = v; if (!v) { for (const g of o.queue) { g.state = 'andar'; g.target = null; g.visible = true; } o.queue = []; } });
+      UI.param(p, { k: 'o', kind: 'tog', label: 'Abierta al público' }, o.open, v => { o.open = v; if (!v) { for (const g of o.queue) { g.state = 'andar'; g.target = null; g.visible = true; const t = o.qOut || o.exitTile; g.place(t[0], t[1]); } o.queue = []; } });
       const r = el('div', 'brow', '', p);
       if (o.coaster) UI.btn(r, '🎢 Montar', 'go', () => { const co = o; this.info.classList.add('hide'); this.ridePov(co); });
       UI.btn(r, '🎥 Ver', '', () => { this.cam.mode = 'follow'; this.cam.follow = o; this.cam.goalDist = o.coaster ? 70 : 40; });

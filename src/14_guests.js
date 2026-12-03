@@ -158,7 +158,7 @@ class Guest {
       if (!t.open) { this.target = null; this.think(t.name + ' está cerrada', false); return; }
       if (this.money < t.price) { this.target = null; this.think('No me llega para montar en ' + t.name, false); return; }
       this.money -= t.price; this.spent += t.price; game.earn(t.price, 'atracciones'); t.stats.income += t.price; t.stats.riders++;
-      this.state = 'cola'; this.atFront = false; this.queueT = 0; t.queue.push(this);
+      this.state = 'cola'; this.atFront = false; this.queueT = 0; this.qd = null; t.queue.push(this);
     }
   }
   needs(dtMin) {
@@ -232,12 +232,17 @@ const Guests = {
     // colas: cada visitante va a su hueco
     for (const o of game.rides) {
       const poly = o.queuePoly; if (!poly) continue;
+      const L = o.queueLen || 1;
       o.queue.forEach((g, i) => {
-        const p = polyAt(poly, 0.9 + i * 0.85);
-        const lx = p.x + p.nx * g.lane * 0.18, lz = p.z + p.nz * g.lane * 0.18;
-        const dx = lx - g.x, dz = lz - g.z, d = Math.hypot(dx, dz), step = g.speed * 0.8 * dt;
-        if (d > step) { g.x += dx / d * step; g.z += dz / d * step; g.dir = Math.atan2(dx, dz); g.moving = true; } else { g.x = lx; g.z = lz; g.moving = false; g.dir = Math.atan2(p.tx, p.tz); }
-        g.atFront = d < 1.2 && i < o.def.cap * 1.5;
+        // avanzan siguiendo el recorrido de la fila, nunca en línea recta
+        if (g.qd == null || g.qd > L) g.qd = L;
+        const want = Math.min(L, 0.9 + i * 0.85), step = g.speed * 0.8 * dt;
+        g.moving = g.qd - want > 0.02;
+        if (g.moving) g.qd = Math.max(want, g.qd - step);
+        const p = polyAt(poly, g.qd);
+        g.x = p.x + p.nx * g.lane * 0.18; g.z = p.z + p.nz * g.lane * 0.18;
+        g.dir = Math.atan2(p.tx, p.tz);
+        g.atFront = g.qd - want < 0.3 && i < o.def.cap * 1.5;
       });
     }
   },
